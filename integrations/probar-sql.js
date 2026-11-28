@@ -26,6 +26,18 @@ async function run() {
     await service.recordEvents(input.farm,'event-'+boot,[{id:1,title:'Válvula S1 abierta',detail:'Prueba SQL aislada',kind:'water',minute:360}]);
     await service.flush();assert.equal(service.status().pending,0,service.status().error);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);
+    const sur = 'tacna-sur';
+    const recent = { ...input, farm: sur, valve: 1, sampledAt: ts + 100,
+      soilTypes: agro.FARMS[sur].soilTypes, boot: boot + '-sur' };
+    const legacy = { ...recent, sampledAt: ts - 100, soilTypes: undefined, boot: boot + '-old' };
+    await service.record(sur, telemetry.accept({}, recent, 'packet-tracer', ts + 100, model.CONFIG).packet);
+    await service.record(sur, telemetry.accept({}, legacy, 'packet-tracer', ts - 100, model.CONFIG).packet);
+    await service.flush();
+    // Simula una fila previa a la migración sin columna poblada.
+    await pool.query('UPDATE fact_lecturas_suelo SET perfil_suelo=NULL WHERE ts=$1', [new Date(legacy.sampledAt)]);
+    const history = await pool.query('SELECT tipo_suelo FROM bi_calibracion WHERE sensor_id=$1 AND ts IN ($2,$3) ORDER BY ts',
+      [sur + '-S1-H1', new Date(legacy.sampledAt), new Date(recent.sampledAt)]);
+    assert.deepEqual(history.rows.map(row => row.tipo_suelo), ['arenoso', 'franco_arcilloso']);
     // Un reintento conserva la misma clave y el mismo tiempo de adquisición.
     await service.record(input.farm,centro);await service.flush();
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);

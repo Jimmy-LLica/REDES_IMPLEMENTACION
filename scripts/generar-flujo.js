@@ -150,6 +150,8 @@ nodes.push({ id: 'rg-mqtt-broker', type: 'mqtt-broker', name: 'Mosquitto local',
 nodes.push(editorNode('rg-lora-mqtt', 'mqtt in', { name: 'ChirpStack · uplinks LoRaWAN', topic: 'application/+/device/+/event/up',
   qos: '1', datatype: 'json', broker: 'rg-mqtt-broker', nl: false, rap: false, rh: 0, inputs: 0,
   x: 190, y: 660, wires: [['rg-lora-decoder']] }));
+nodes.push(editorNode('rg-lora-mqtt-status', 'status', { name: 'Estado de la sesión MQTT', scope: ['rg-lora-mqtt'],
+  x: 440, y: 710, wires: [['rg-esp32']] }));
 nodes.push(editorNode('rg-lora-decoder', 'function', { name: 'RG3 · decodificar + RF', outputs: 1, libs: [], noerr: 0,
   func: read('app/lorawan.js') + '\ntry { msg.payload = LoRaWAN.uplink(msg.payload); msg.topic = "lorawan"; return msg; } catch (error) { node.warn(error.message); return null; }',
   x: 440, y: 660, wires: [['rg-esp32']] }));

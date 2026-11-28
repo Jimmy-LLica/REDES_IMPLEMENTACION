@@ -25,12 +25,13 @@
   let eventSignature = '';
   let results;
   let experimentInput;
-  let activeView = 'simulation';
+  let activeView = 'network';
+  const observations = [];
   let scene;
   let lastGood = -Infinity;
   let polling = false;
   let busy = false;
-  const viewIds = ['simulation', 'parcel3d', 'integration', 'central', 'experiment', 'report'];
+  const viewIds = ['network', 'simulation', 'parcel3d', 'integration', 'central', 'experiment', 'report'];
   const webPortal = serverMode && location.protocol === 'https:';
   const actionLabels = {
     start: 'Iniciar riego', next: 'Siguiente turno', stop: 'Detener riego', reset: 'Reiniciar',
@@ -59,10 +60,11 @@
   });
   const sceneSectors = sectors.map(({ element }) => {
     const item = document.createElement('li');
-    item.innerHTML = '<b></b><span></span><span class="valve-text"></span>';
+    item.innerHTML = '<b></b><div><strong></strong><small></small></div><div class="scene-sector-reading"><span></span><span class="valve-text"></span></div>';
     item.querySelector('b').textContent = element.dataset.sector;
     find('scene-sectors').append(item);
-    return { item, humidity: item.children[1], valve: item.children[2] };
+    return { item, profile: item.querySelector('strong'), parameters: item.querySelector('small'),
+      humidity: item.querySelector('.scene-sector-reading span'), valve: item.querySelector('.valve-text') };
   });
 
   const live = () => !serverMode || performance.now() - lastGood < 3500;
@@ -135,7 +137,7 @@
       if (!response.ok) throw new Error('No se pudo consultar el informe.');
       const { embedUrl } = await response.json();
       if (!embedUrl) {
-        set('report-status', 'El informe aparecerá aquí cuando un administrador configure el informe publicado en Power BI.');
+        set('report-status', 'Informe de Power BI Service pendiente de vincular. El resumen de arriba usa los datos que ya recibe RiegoGuard.');
         return;
       }
       frame.src = embedUrl;
@@ -164,6 +166,11 @@
     }
     scene?.visibility(view === 'parcel3d');
     if (view === 'report' && serverMode) loadPowerBi();
+    if (location.protocol !== 'file:') {
+      const url = new URL(location.href);
+      url.searchParams.set('view', view);
+      history.replaceState(null, '', url);
+    }
     render(current);
     window.scrollTo(0, 0);
   }
@@ -181,6 +188,11 @@
     find('scene-pause').addEventListener('click', () => send('stop'));
     find('scene-controls').addEventListener('click', () => showView('simulation'));
     find('scene-farm').addEventListener('change', () => renderScene(current));
+    find('network-capture').addEventListener('click', captureNetwork);
+    find('network-export').addEventListener('click', exportNetwork);
+    const showAirtime = () => set('lab-toa', format(LoRaWAN.airtime(59, Number(find('lab-sf').value)), 1) + ' ms en aire');
+    find('lab-sf').addEventListener('change', showAirtime);
+    showAirtime();
     document.querySelectorAll('[data-view]').forEach((button) =>
       button.addEventListener('click', () => showView(button.dataset.view))
     );
@@ -306,6 +318,7 @@
 
   function renderScene(data) {
     const farmId = find('scene-farm').value;
+    const farm = Agronomia.FARMS[farmId];
     const remote = farmId !== 'tacna-centro';
     const area = remote ? data.central?.find(a => a.id === farmId) : null;
     if (remote) {
@@ -315,17 +328,24 @@
         flow: online ? packet.flow : 0, pressure: online ? packet.pressure : 0, measured: true,
         lock: null, lastSample: null, supply: { flow: online ? packet.flow : 0, pressure: online ? packet.pressure : 0 },
         sectors: [0, 1, 2, 3].map(i => ({ id: 'S' + (i + 1), moisture: packet?.soil[i] ?? 0,
-          sensors: packet?.sectors?.[i]?.sensors || null, open: online && packet.valve === i + 1,
+          type: online ? packet.sectors?.[i]?.type : null,
+          sensors: online ? packet.sectors?.[i]?.sensors : null, open: online && packet.valve === i + 1,
           valid: online && packet?.soil[i] != null })) };
     }
-    scene?.setState(live() ? data : {
-      ...data, active: null, flow: 0, pressure: 0, sectors: data.sectors.map((sector) => ({ ...sector, open: false }))
+    const profileLive = live() && (remote ? area?.online : !waitingForEsp(data));
+    const profiles = data.sectors.map((sector, index) => (profileLive && sector.type) || farm.soilTypes[index]);
+    scene?.setState(live() ? { ...data, profiles } : {
+      ...data, profiles, active: null, flow: 0, pressure: 0, sectors: data.sectors.map((sector) => ({ ...sector, open: false }))
     });
     if (activeView !== 'parcel3d') return;
+    set('scene-name', farm.name + ' · 400 m²');
+    set('scene-profile-note', profileLive && data.sectors.every(sector => sector.type)
+      ? 'Perfiles aplicados a la telemetría vigente.'
+      : 'Perfiles de diseño. Las lecturas dependen de la fuente activa.');
     set('clock3d', remote ? (area?.last ? 'Muestra · ' + new Date(area.last.sampledAt).toLocaleTimeString('es-PE') : 'Sin muestra')
       : 'Día ' + data.day + ' · ' + data.time);
-    set('scene-source', remote ? Agronomia.FARMS[farmId].name + ' · ' + (area?.online ? area.source : 'Sin datos vigentes')
-      : data.transport?.source === 'wokwi' ? 'Wokwi · suelo modelado e hidráulica' : 'Simulador interno');
+    set('scene-source', remote ? farm.name + ' · ' + (profileLive ? sourceNames[area.source] : 'Sin datos vigentes')
+      : data.transport?.source === 'wokwi' ? 'Tacna Centro · Wokwi' : 'Tacna Centro · simulador interno');
     find('scene-start').hidden = remote;
     if (remote) find('scene-pause').hidden = true;
     find('scene-fault').disabled = remote;
@@ -336,8 +356,8 @@
         : 'La válvula y la hidráulica corresponden a la telemetría del nodo. El control de esta parcela se ejecuta en el simulador remoto.');
       find('scene-status-icon').setAttribute('href', '#i-' + (!area?.online ? 'wifi' : data.active === null ? 'activity' : 'water'));
     }
-    set('scene-flow', live() ? format(data.flow, 1) : '—');
-    set('scene-pressure', live() ? format(data.pressure, 1) : '—');
+    set('scene-flow', live() && (!remote || area?.online) ? format(data.flow, 1) : '—');
+    set('scene-pressure', live() && (!remote || area?.online) ? format(data.pressure, 1) : '—');
     const spraying = live() && data.active !== null && data.flow > 0 && data.pressure > 0;
     find('scene-spray').hidden = !spraying;
     if (spraying) set('scene-spray-label', data.sectors[data.active].id + ' · Aspersores activos');
@@ -350,6 +370,10 @@
     set('scene-sample', sampleLabel);
     data.sectors.forEach((sector, index) => {
       const view = sceneSectors[index];
+      const profile = Agronomia.PROFILES[profiles[index]];
+      view.item.dataset.soil = profiles[index];
+      view.profile.textContent = profile.name;
+      view.parameters.textContent = 'Banda ' + profile.lower + '–' + profile.upper + ' % · CC ' + profile.cc + ' % · PMP ' + profile.pmp + ' %';
       view.item.classList.toggle('is-open', live() && sector.open);
       const valid = live() && sector.valid;
       view.humidity.textContent = valid ? format(sector.moisture, data.measured ? 2 : 1) + ' %' : '—';
@@ -459,6 +483,108 @@
       + (storage.error ? ' · ' + storage.error : '') : 'Persistencia SQL no disponible en esta instancia.');
   }
 
+  const sourceNames = { wokwi: 'ESP32 · Wokwi', 'packet-tracer': 'Packet Tracer', lorawan: 'LoRaWAN · MQTT' };
+  const mqttNames = { online: 'MQTT conectado', offline: 'MQTT desconectado', pending: 'MQTT conectando' };
+  const stationDetails = {
+    'tacna-norte': { ip: '10.40.10.10', suffix: 'Norte' },
+    'tacna-sur': { ip: '10.40.20.10', suffix: 'Sur' }
+  };
+  const finite = (value, digits, unit) => Number.isFinite(value) ? format(value, digits) + unit : '—';
+  const farmStatus = (area, connected) => area.online && connected ? 'Vigente' : area.last ? 'Vencida' : 'Sin muestras';
+
+  function tableRows(rows) {
+    return rows.map(([name, ...fields]) => '<tr><th scope="row">' + escape(name) + '</th>'
+      + fields.map(value => '<td>' + escape(value) + '</td>').join('') + '</tr>').join('');
+  }
+
+  function readNetwork(data) {
+    const connected = serverMode && live();
+    const gateway = connected && data.packetTracer?.online ? data.packetTracer : null;
+    const mqtt = connected ? data.mqtt?.state : null;
+    const areas = data.central || Telemetria.summary({}, 0);
+    return { connected, gateway, mqtt, areas };
+  }
+
+  function packetProbe(gateway, station) {
+    const { suffix } = station;
+    return {
+      route: gateway?.[suffix.toLowerCase()],
+      virtual: gateway?.['virtual' + suffix],
+      post: gateway?.['post' + suffix],
+      ...gateway?.['timing' + suffix]
+    };
+  }
+
+  function renderNetwork(data) {
+    const { connected, gateway, mqtt, areas } = readNetwork(data);
+    const badge = (id, text, style) => {
+      set(id, text);
+      find(id).className = 'pill ' + style;
+    };
+    badge('lab-packet', gateway ? 'Pasarela vigente' : 'Sin diagnóstico', gateway ? 'online' : 'neutral');
+    badge('lab-mqtt', mqttNames[mqtt] || 'Sin estado MQTT', mqtt === 'online' ? 'online' : mqtt === 'offline' ? 'offline' : 'neutral');
+    const frame = areas.find(area => area.last?.rf?.gatewayId)?.last.rf;
+    set('lab-mqtt-detail', frame ? 'Gateway del último enlace registrado · ' + frame.gatewayId
+      : 'Esperando el primer uplink aceptado por Node-RED.');
+    const http = (code, time, fallback) => code ? 'HTTP ' + code + (Number.isFinite(time) ? ' · ' + format(time) + ' ms' : '') : fallback;
+    find('lab-packet-rows').innerHTML = tableRows(Object.entries(stationDetails).map(([id, station]) => {
+      const p = packetProbe(gateway, station);
+      return [Agronomia.FARMS[id].name + ' · ' + station.ip,
+        http(p.virtual, p.virtualMs, p.route === 'sin-respuesta' ? 'Sin respuesta' : '—'),
+        http(p.post, p.postMs, '—')];
+    }));
+
+    find('lab-link-rows').innerHTML = tableRows(areas.map(area => {
+      const rf = area.last?.rf;
+      const distance = Agronomia.distanceBetween(Agronomia.FARMS['tacna-centro'], Agronomia.FARMS[area.id]) / 1000;
+      const status = farmStatus(area, connected);
+      return [area.name, area.last ? sourceNames[area.source] : '—',
+        status + (area.last && connected ? ' · ' + finite(area.age / 1000, 1, ' s') : ''),
+        format(area.packets), area.id === 'tacna-centro' ? '—' : format(distance, 2) + ' km',
+        finite(rf?.rssi, 1, ' dBm'), finite(rf?.snr, 1, ' dB'),
+        rf ? 'SF' + rf.sf + ' · ' + finite(rf.frequency, 2, ' MHz') : '—',
+        finite(rf?.toaMs, 1, ' ms'), finite(rf?.latencyMs, 0, ' ms'), finite(rf?.fcnt, 0, ''),
+        finite(area.pdr, 1, ' %')];
+    }));
+    find('network-capture').disabled = !connected;
+  }
+
+  function captureNetwork() {
+    const { connected, gateway, mqtt, areas } = readNetwork(current);
+    if (!connected) return;
+    const at = new Date().toISOString();
+    const phase = find('network-phase').value;
+    const rows = areas.map(area => {
+      const station = stationDetails[area.id];
+      const probe = station ? packetProbe(gateway, station) : {};
+      const rf = area.last?.rf;
+      return [at, phase, area.name, farmStatus(area, connected), area.last ? area.source : null, area.age, area.packets,
+        gateway ? 'vigente' : 'sin diagnóstico', station?.ip, probe.route, probe.virtual, probe.virtualMs, probe.post, probe.postMs,
+        mqtt, rf?.gatewayId, rf?.rssi, rf?.snr, rf?.sf, rf?.frequency, rf?.toaMs, rf?.latencyMs, rf?.fcnt, area.rfReceived, area.rfMissing, area.pdr];
+    });
+    observations.push(rows);
+    set('network-records', observations.length + (observations.length === 1 ? ' observación' : ' observaciones'));
+    find('network-export').disabled = false;
+  }
+
+  function exportNetwork() {
+    const header = 'fecha_utc,fase,parcela,vigencia,fuente,edad_ms,paquetes_aceptados,pasarela,estacion_ip,ruta_virtual,http_virtual,ida_vuelta_virtual_ms,http_node_red,ida_vuelta_node_red_ms,mqtt,gateway_id,rssi_dbm,snr_db,sf,frecuencia_mhz,toa_ms,adquisicion_recepcion_ms,fcnt,uplinks_aceptados,huecos_fcnt,entrega_estimada_pct';
+    const cell = value => '"' + String(value ?? '').replaceAll('"', '""') + '"';
+    download('observaciones-redes.csv', header + '\n' + observations.flat().map(row => row.map(cell).join(',')).join('\n') + '\n');
+  }
+
+  function renderAnalytics(data) {
+    const { connected, areas } = readNetwork(data);
+    const sql = data.storage;
+    set('report-storage', !connected ? 'Esperando los datos de Node-RED.'
+      : sql?.connected ? 'Histórico SQL conectado · ' + format(sql.pending) + ' registros pendientes'
+      : 'Histórico SQL sin conexión · ' + format(sql?.pending || 0) + ' registros pendientes');
+    find('report-local-rows').innerHTML = tableRows(areas.map(area => [
+      area.name, format(area.packets), format(area.samples), finite(area.band, 1, ' %'),
+      finite(area.liters, 1, ' L'), finite(area.pdr, 1, ' %')
+    ]));
+  }
+
   function renderEvents(data) {
     find('queue').className = 'pill ' + (data.pending ? 'queued' : 'neutral');
     set('queue-label', data.pending === 1 ? '1 pendiente' : data.pending + ' pendientes');
@@ -491,6 +617,8 @@
     renderScene(data);
     renderTransport(data);
     renderCentral(data);
+    if (activeView === 'network') renderNetwork(data);
+    if (activeView === 'report') renderAnalytics(data);
     if (activeView === 'experiment') {
       const ready = canCapture(data);
       find('e4-run').disabled = !ready;
@@ -543,10 +671,10 @@
   registerControls();
   render(RiegoGuard.snapshot(state));
   const requestedView = new URL(location.href).searchParams.get('view');
-  if (viewIds.includes(requestedView)) showView(requestedView);
+  showView(viewIds.includes(requestedView) ? requestedView : 'network');
   if (serverMode) {
     find('native-link').hidden = webPortal;
-    find('report-link').hidden = false;
+    set('network-http', webPortal ? 'POST HTTPS' : 'POST HTTP');
     find('simulator-downloads').hidden = !webPortal;
     find('editor-link').hidden = webPortal;
     const base = new URL(document.baseURI);

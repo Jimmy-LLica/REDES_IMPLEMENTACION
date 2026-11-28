@@ -124,7 +124,7 @@ Comprueba que el contador de muestras de Centro crezca y que Cisco muestre HTTP 
 
 ## Registrar LoRaWAN desde el VPS
 
-Este paso usa la consola del VPS y Docker. Guarda las claves de los dispositivos en la carpeta persistente del servidor.
+Este paso usa la consola del VPS y Docker. Guarda las claves de los dispositivos en la carpeta persistente del servidor. Si registraste LoRaWAN antes del cambio de suelos, ejecuta de nuevo el bloque para actualizar el decoder de ChirpStack. Node-RED puede leer el payload binario directamente mientras tanto.
 
 ```bash
 cd ~/riegoguard/current/integrations

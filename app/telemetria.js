@@ -23,7 +23,9 @@ const Telemetria = (() => {
     const area = Object.hasOwn(AREAS, data.farm) ? AREAS[data.farm] : null;
     let calibrated = null;
     if (data.v === 3) {
-      try { calibrated = agro.sectors(data.raw, data.soilTypes); }
+      // Los programas Cisco recién generados declaran el perfil; el .pkt anterior conserva la calibración original.
+      const types = source === 'lorawan' && data.soilLayout === 'parcela' ? agro.FARMS[data.farm]?.soilTypes : data.soilTypes;
+      try { calibrated = agro.sectors(data.raw, types); }
       catch (error) { return reject(error.message); }
       data = { ...data, soil: calibrated.map(s => s.moisture) };
     }
@@ -98,6 +100,7 @@ const Telemetria = (() => {
         id, name: area.name, source: last?.source || area.source, last, online: available(last, id, now),
         ttl: last?.ttl || area.ttl, receivedAge: last ? Math.max(0, now - last.at) : null,
         diagnostic: store._diagnostics?.[id] || null,
+        rfReceived: item?.rfReceived || 0, rfMissing: item?.rfMissing || 0,
         pdr: item?.rfReceived ? 100 * item.rfReceived / (item.rfReceived + item.rfMissing) : null,
         age: last ? Math.max(0, now - last.sampledAt) : null,
         packets: item?.packets ?? 0, samples: item?.samples ?? 0, liters: item?.liters ?? 0,

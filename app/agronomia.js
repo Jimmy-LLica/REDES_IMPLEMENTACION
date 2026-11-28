@@ -8,13 +8,13 @@ const Agronomia = (() => {
     franco: { name: 'Franco', cc: 35, pmp: 16, lower: 26, upper: 35, drying: 3, gain: .35, a: .0000008, dry: 3400, wet: 1100 },
     franco_arcilloso: { name: 'Franco-arcilloso', cc: 45, pmp: 23, lower: 35, upper: 45, drying: 2.2, gain: .27, a: .000001, dry: 3300, wet: 1200 }
   });
-  const TYPES = Object.keys(PROFILES);
+  const TYPES = Object.freeze(Object.keys(PROFILES));
   const POSITIONS = [[2.5, 2.5], [7.5, 2.5], [2.5, 7.5], [7.5, 7.5]];
   const FARMS = Object.freeze({
-    'tacna-centro': { name: 'Tacna Centro', lat: -18.0146, lon: -70.2536, sources: ['wokwi'], ttl: 4200 },
-    'tacna-norte': { name: 'Tacna Norte', lat: -17.9946, lon: -70.2536, sources: ['packet-tracer', 'lorawan'], ttl: 8500 },
-    'tacna-sur': { name: 'Tacna Sur', lat: -18.0446, lon: -70.2536, sources: ['packet-tracer', 'lorawan'], ttl: 8500 },
-    'tacna-este': { name: 'Tacna Este', lat: -18.0146, lon: -70.2136, sources: ['lorawan'], ttl: 90000 }
+    'tacna-centro': { name: 'Tacna Centro', lat: -18.0146, lon: -70.2536, sources: ['wokwi'], ttl: 4200, soilTypes: TYPES },
+    'tacna-norte': { name: 'Tacna Norte', lat: -17.9946, lon: -70.2536, sources: ['packet-tracer', 'lorawan'], ttl: 8500, soilTypes: ['arenoso', 'arenoso', 'franco_arenoso', 'franco'] },
+    'tacna-sur': { name: 'Tacna Sur', lat: -18.0446, lon: -70.2536, sources: ['packet-tracer', 'lorawan'], ttl: 8500, soilTypes: ['franco_arcilloso', 'franco', 'franco_arcilloso', 'franco_arenoso'] },
+    'tacna-este': { name: 'Tacna Este', lat: -18.0146, lon: -70.2136, sources: ['lorawan'], ttl: 90000, soilTypes: ['franco', 'franco', 'franco_arenoso', 'franco_arcilloso'] }
   });
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   function curve(type) {
@@ -59,6 +59,13 @@ const Agronomia = (() => {
   function simulate(moisture, type, { temperature = 25, noise = 3, offset = 0, drift = 1.5, random = Math.random } = {}) {
     return Math.round(clamp(rawFor(moisture, type) + gaussian(random) * noise + (temperature - 25) * drift + offset, 1, 4094));
   }
-  return { PROFILES, TYPES, POSITIONS, FARMS, curve, calibrate, rawFor, sectors, simulate };
+  function distanceBetween(from, to) {
+    const radians = degrees => degrees * Math.PI / 180;
+    const lat = radians(to.lat - from.lat);
+    const lon = radians(to.lon - from.lon);
+    const a = Math.sin(lat / 2) ** 2 + Math.cos(radians(from.lat)) * Math.cos(radians(to.lat)) * Math.sin(lon / 2) ** 2;
+    return 6371000 * 2 * Math.asin(Math.sqrt(Math.min(1, a)));
+  }
+  return { PROFILES, TYPES, POSITIONS, FARMS, curve, calibrate, rawFor, sectors, simulate, distanceBetween };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Agronomia;

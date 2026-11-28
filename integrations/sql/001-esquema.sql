@@ -30,30 +30,44 @@ SELECT create_hypertable('fact_lecturas_suelo','ts',if_not_exists=>TRUE);
 SELECT create_hypertable('fact_operacion_hidraulica','ts',if_not_exists=>TRUE);
 SELECT create_hypertable('fact_metricas_lorawan','ts',if_not_exists=>TRUE);
 SELECT create_hypertable('fact_eventos_alertas','ts',if_not_exists=>TRUE);
+-- Centro conserva el orden original. Sus cuatro filas también sirven de catálogo de perfiles.
+-- En el histórico sin perfil explícito se usa el sector homólogo de ese orden original.
+ALTER TABLE fact_lecturas_suelo ADD COLUMN IF NOT EXISTS perfil_suelo text;
+ALTER TABLE fact_operacion_hidraulica ADD COLUMN IF NOT EXISTS perfil_suelo text;
+
 CREATE OR REPLACE VIEW bi_calibracion AS
- SELECT f.*,s.sector_id,s.pos_x,s.pos_y,s.radio_cobertura_m,t.farm_id,t.tipo_suelo,t.cc_pct,t.pmp_pct,
- t.umbral_min,t.umbral_max,p.nombre,
+ SELECT f.ts,f.ingestion_id,f.sensor_id,f.raw_adc,f.humedad_sin_calibrar,f.humedad_calibrada,f.en_banda,f.estado_sensor,
+ s.sector_id,s.pos_x,s.pos_y,s.radio_cobertura_m,t.farm_id,b.tipo_suelo,b.cc_pct,b.pmp_pct,b.umbral_min,b.umbral_max,p.nombre,
  f.humedad_sin_calibrar-f.humedad_calibrada AS diferencia_calibracion,h.temp_aire
  FROM fact_lecturas_suelo f JOIN dim_sensores s USING(sensor_id)
  JOIN dim_sectores t USING(sector_id) JOIN dim_parcelas p USING(farm_id)
+ LEFT JOIN dim_sectores b ON b.farm_id='tacna-centro' AND
+ ((f.perfil_suelo IS NOT NULL AND b.tipo_suelo=f.perfil_suelo) OR
+  (f.perfil_suelo IS NULL AND b.sector_id='tacna-centro-' || right(s.sector_id,2)))
  JOIN fact_operacion_hidraulica h ON h.ts=f.ts AND h.ingestion_id=f.ingestion_id;
+
 CREATE OR REPLACE VIEW bi_operacion AS
- SELECT f.*,p.nombre,400.0 AS area_parcela_m2,
+ SELECT f.ts,f.ingestion_id,f.farm_id,f.sector_activo,f.valvula,f.caudal_l_min,f.presion_bar,f.litros_intervalo,
+ f.temp_aire,f.humedad_aire,f.fuente,f.version,p.nombre,400.0 AS area_parcela_m2,
  (f.ts AT TIME ZONE 'America/Lima')::date AS fecha_lima,
- f.litros_intervalo/400.0 AS litros_m2_intervalo,s.tipo_suelo
+ f.litros_intervalo/400.0 AS litros_m2_intervalo,
+ COALESCE(f.perfil_suelo,b.tipo_suelo) AS tipo_suelo
  FROM fact_operacion_hidraulica f JOIN dim_parcelas p USING(farm_id)
- LEFT JOIN dim_sectores s ON s.sector_id=f.sector_activo;
+ LEFT JOIN dim_sectores b ON b.sector_id='tacna-centro-' || right(f.sector_activo,2);
 CREATE OR REPLACE VIEW bi_red AS
  SELECT f.*,p.nombre,p.distancia_gw_m,p.lat,p.lon
  FROM fact_metricas_lorawan f JOIN dim_parcelas p USING(farm_id);
--- Tiempo observado válido: nunca rellenar un corte como si el sensor siguiera en banda.
+-- Tiempo observado válido: no se rellena un intervalo durante un corte ni entre perfiles diferentes.
 CREATE OR REPLACE VIEW bi_tiempo_banda AS
  WITH muestras AS (
- SELECT f.*,LEAD(ts) OVER (PARTITION BY sensor_id ORDER BY ts) AS siguiente
- FROM fact_lecturas_suelo f)
- SELECT m.*,s.sector_id,t.farm_id,t.tipo_suelo,
+ SELECT ts,ingestion_id,sensor_id,raw_adc,humedad_sin_calibrar,humedad_calibrada,en_banda,estado_sensor,
+ LEAD(ts) OVER (PARTITION BY sensor_id ORDER BY ts) AS siguiente,sector_id,farm_id,tipo_suelo,
+ LEAD(tipo_suelo) OVER (PARTITION BY sensor_id ORDER BY ts) AS siguiente_perfil
+ FROM bi_calibracion)
+ SELECT m.ts,m.ingestion_id,m.sensor_id,m.raw_adc,m.humedad_sin_calibrar,m.humedad_calibrada,m.en_banda,m.estado_sensor,
+ m.siguiente,m.sector_id,m.farm_id,m.tipo_suelo,
  CASE WHEN m.siguiente>m.ts AND m.siguiente-m.ts < CASE WHEN h.fuente='lorawan' THEN interval '90 seconds'
  WHEN h.fuente='wokwi' THEN interval '4.2 seconds' ELSE interval '8.5 seconds' END
- AND m.humedad_calibrada IS NOT NULL THEN EXTRACT(epoch FROM m.siguiente-m.ts) ELSE 0 END AS segundos_validos
- FROM muestras m JOIN dim_sensores s USING(sensor_id) JOIN dim_sectores t USING(sector_id)
- JOIN fact_operacion_hidraulica h ON h.ts=m.ts AND h.ingestion_id=m.ingestion_id;
+ AND m.humedad_calibrada IS NOT NULL AND m.tipo_suelo IS NOT DISTINCT FROM m.siguiente_perfil
+ THEN EXTRACT(epoch FROM m.siguiente-m.ts) ELSE 0 END AS segundos_validos
+ FROM muestras m JOIN fact_operacion_hidraulica h ON h.ts=m.ts AND h.ingestion_id=m.ingestion_id;

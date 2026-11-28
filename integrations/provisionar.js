@@ -12,8 +12,8 @@ function devices() {
   const result = Object.entries(lora.DEVICES).map(([devEui, farm], i) => {
     keys[devEui] ||= crypto.randomBytes(16).toString('hex');
     const p = agro.FARMS[farm];
-    const raw = agro.TYPES.flatMap(t => Array(4).fill(agro.rawFor(agro.PROFILES[t].lower - 1, t)));
-    const packet = { valve: 0, sampledAt: 0, raw, air: { temperature: 24, humidity: 55 }, flow: 0, pressure: 0 };
+    const raw = p.soilTypes.flatMap(t => Array(4).fill(agro.rawFor(agro.PROFILES[t].lower - 1, t)));
+    const packet = { valve: 0, sampledAt: 0, soilLayout: 'parcela', raw, air: { temperature: 24, humidity: 55 }, flow: 0, pressure: 0 };
     return { farm, devEui, key: keys[devEui], lwn: { id: i, info: {
       name: p.name, devEUI: devEui, devAddr: '00000000', nwkSKey: '0'.repeat(32), appSKey: '0'.repeat(32), appKey: keys[devEui],
       configuration: { region: 5, sendInterval: 30 + i * 3, ackTimeout: 3, range: 30000,
@@ -30,8 +30,8 @@ function devices() {
 
 async function provision({ token = process.env.RG_CHIRPSTACK_TOKEN, request = fetch } = {}) {
   if (!token) throw new Error('Crea una API key de administrador en ChirpStack y define RG_CHIRPSTACK_TOKEN. Consulta GUIA.md.');
-  const call = async (base, route, body) => {
-    const response = await request(base + route, { method: body ? 'POST' : 'GET',
+  const call = async (base, route, body, method = body ? 'POST' : 'GET') => {
+    const response = await request(base + route, { method,
       headers: { 'Content-Type': 'application/json',
         ...(base === chirpstackBase ? { 'Grpc-Metadata-Authorization': 'Bearer ' + token } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
@@ -40,7 +40,7 @@ async function provision({ token = process.env.RG_CHIRPSTACK_TOKEN, request = fe
   };
   const chirpstackBase = process.env.RG_CHIRPSTACK_API || 'http://127.0.0.1:8090/api';
   const lwnBase = process.env.RG_LWN_API || 'http://127.0.0.1:8000/api';
-  const api = (route, body) => call(chirpstackBase, route, body);
+  const api = (route, body, method) => call(chirpstackBase, route, body, method);
   const lwn = (route, body) => call(lwnBase, route, body);
   if (await lwn('/status')) await lwn('/stop');
   const ensure = async (route, name, key, value) => {
@@ -50,11 +50,17 @@ async function provision({ token = process.env.RG_CHIRPSTACK_TOKEN, request = fe
   };
   const tenantId = await ensure('/tenants', 'RiegoGuard', 'tenant', { name: 'RiegoGuard', canHaveGateways: true, maxDeviceCount: 10, maxGatewayCount: 2 });
   const script = fs.readFileSync(path.join(__dirname, 'decoder-chirpstack.js'), 'utf8');
-  const deviceProfileId = await ensure('/device-profiles', 'RiegoGuard AU915', 'deviceProfile', {
+  const deviceProfile = {
     tenantId, name: 'RiegoGuard AU915', region: 'AU915', regionConfigId: 'au915_0', macVersion: 'LORAWAN_1_0_3',
     regParamsRevision: 'A', supportsOtaa: true, supportsClassB: false, supportsClassC: false,
     adrAlgorithmId: 'default', uplinkInterval: 30, payloadCodecRuntime: 'JS', payloadCodecScript: script
-  });
+  };
+  const deviceProfileId = await ensure('/device-profiles', deviceProfile.name, 'deviceProfile', deviceProfile);
+  const profileRoute = '/device-profiles/' + deviceProfileId;
+  const currentProfile = (await api(profileRoute)).deviceProfile;
+  if (currentProfile.payloadCodecScript !== script) {
+    await api(profileRoute, { deviceProfile: { ...currentProfile, payloadCodecScript: script } }, 'PUT');
+  }
   const applicationId = await ensure('/applications', 'RiegoGuard Tacna', 'application', { tenantId, name: 'RiegoGuard Tacna' });
   const gateways = await api('/gateways?limit=100&tenantId=' + tenantId);
   if (!(gateways.result || []).some(g => g.gatewayId === gatewayId)) {

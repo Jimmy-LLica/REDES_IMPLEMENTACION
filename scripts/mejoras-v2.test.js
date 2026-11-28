@@ -58,6 +58,26 @@ test('RG3 y el decoder de ChirpStack conservan las 16 lecturas, incluyendo aver�
   assert.deepEqual(JSON.parse(JSON.stringify(sandbox.decodeUplink({ fPort: 10, bytes: [...bytes] }).data)), decoded);
   assert.throws(() => lora.decode(bytes.slice(0, 18)));
 });
+test('Los perfiles por parcela se aplican a RG3 marcado y los paquetes anteriores conservan su calibración', async () => {
+  const layouts = Object.values(agro.FARMS).map(farm => farm.soilTypes.join());
+  assert.equal(new Set(layouts).size, 4);
+  const farm = 'tacna-este';
+  const types = agro.FARMS[farm].soilTypes;
+  const input = packet({ farm, soilLayout: 'parcela', valve: 2,
+    raw: types.flatMap(type => Array(4).fill(agro.rawFor(agro.PROFILES[type].lower, type))) });
+  const bytes = lora.encode(input);
+  assert.equal(bytes.length, 46);
+  const decoded = lora.decode(bytes);
+  assert.equal(decoded.valve, 2);
+  assert.equal(decoded.soilLayout, 'parcela');
+  const sandbox = vm.createContext({});
+  vm.runInContext(await fs.readFile(path.join(__dirname, '../integrations/decoder-chirpstack.js'), 'utf8'), sandbox);
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.decodeUplink({ fPort: 10, bytes: [...bytes] }).data)), decoded);
+  const accept = value => telemetry.accept({}, { ...value, farm, boot: input.boot, seq: 1 }, 'lorawan', time, model.CONFIG).packet;
+  assert.deepEqual(accept(decoded).sectors.map(sector => sector.type), types);
+  const legacy = lora.decode(lora.encode({ ...input, soilLayout: undefined }));
+  assert.deepEqual(accept(legacy).sectors.map(sector => sector.type), agro.TYPES);
+});
 test('LoRaWAN conserva tiempo de adquisición y RF; un uplink viejo no se convierte en actual', () => {
   const event = { deviceInfo: { devEui: 'a840410000000003' }, devAddr: '01020304', fPort: 10, fCnt: 4,
     data: Buffer.from(lora.encode(packet())).toString('base64'),
@@ -111,6 +131,45 @@ for (let index=0;index<4;index++) test('El riego v3 de S'+(index+1)+' termina en
   supply(0);model.dispatch(state,'start');assert.equal(state.active,index);
   for(let n=0;n<80&&state.active===index;n++){supply(index+1);model.dispatch(state,'tick');}
   assert.equal(state.active,null);assert.ok(state.sectors[index].moisture>=agro.PROFILES[agro.TYPES[index]].upper);
+});
+test('Packet Tracer declara el diseño de suelo de Norte y Sur', async () => {
+  const script = await fs.readFile(path.join(__dirname, '../packet-tracer/parcela.js'), 'utf8');
+  for (const farm of ['tacna-norte', 'tacna-sur']) {
+    let handler, sample;
+    const sandbox = vm.createContext({ profile: { farm, flow: 12, pressure: 1.8, temperature: 24, humidity: 55 },
+      Serial: { println() {} }, HTTPServer: { route: (_, callback) => { handler = callback; }, start: () => true } });
+    vm.runInContext(script + '\nsetup();', sandbox);
+    handler('/telemetria', { setContentType() {}, send: text => { sample = JSON.parse(text); } });
+    const accepted = telemetry.accept({}, sample, 'packet-tracer', sample.sampledAt, model.CONFIG);
+    assert.deepEqual(sample.soilTypes, agro.FARMS[farm].soilTypes);
+    assert.deepEqual(accepted.packet.sectors.map(sector => sector.type), sample.soilTypes);
+    assert.equal(accepted.packet.raw.length, 16);
+  }
+});
+test('La pasarela distingue el tiempo de ida y vuelta virtual del POST a Node-RED', async () => {
+  let now = time;
+  const requests = [], posts = [];
+  class Clock extends Date { constructor() { super(now); } }
+  const sandbox = vm.createContext({ Date: Clock, Serial: { println() {} }, delay() {},
+    HTTPClient: class { open(url) { requests.push({ url, client: this }); } },
+    RealHTTPClient: class {
+      post(url, body) { posts.push({ url, client: this, body: JSON.parse(decodeURIComponent(body.slice(5))) }); }
+    } });
+  const script = await fs.readFile(path.join(__dirname, '../packet-tracer/pasarela.js'), 'utf8');
+  vm.runInContext(script + '\nsetup();loop();', sandbox);
+  now += 60;
+  requests[0].client.onDone(200, { seq: 1 });
+  const forward = posts.find(item => !item.url.endsWith('/diagnostico'));
+  now += 29;
+  forward.client.onDone(200, '');
+  const firstDiagnostic = posts.find(item => item.url.endsWith('/diagnostico'));
+  firstDiagnostic.client.onDone(200, '');
+  now += 1100;
+  vm.runInContext('loop()', sandbox);
+  const latest = posts.at(-1).body;
+  assert.equal(latest.virtualMsNorte, 60);
+  assert.equal(latest.postMsNorte, 29);
+  assert.equal(latest.virtualMsSur, null);
 });
 test('La pasarela libera un HTTP virtual bloqueado y continúa consultando la otra parcela',async()=>{
   let now=time;const requests=[];

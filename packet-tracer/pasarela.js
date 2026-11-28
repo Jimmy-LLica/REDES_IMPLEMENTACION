@@ -20,6 +20,10 @@ function expire(client, started, now) {
     return true;
 }
 
+function responseTime(status, started) {
+    return status > 0 ? Math.max(0, new Date().getTime() - started) : null;
+}
+
 function postPacket(client, url, packet) {
     if (accessKey) {
         client.postWithHeader(url, JSON.stringify(packet), {
@@ -42,6 +46,7 @@ function forward(index, farm, packet) {
         client.onDone = function (status, body) {
             if (forwardClients[index] !== client) return;
             farm.postStatus = Number(status) || 0;
+            farm.postMs = responseTime(farm.postStatus, farm.forwardStarted);
             farm.error = farm.postStatus === 200 ? "" : String(body || "Petición sin respuesta").slice(0, 220);
             Serial.println(">>> " + farm.id + " -> Node-RED HTTP " + status + " (sec " + packet.seq + ")");
             forwardClients[index] = null;
@@ -62,6 +67,7 @@ function pollFarm(index, farm, now) {
             if (virtualClients[index] !== client) return;
             virtualClients[index] = null;
             farm.virtualStatus = Number(status) || 0;
+            farm.virtualMs = responseTime(farm.virtualStatus, farm.virtualStarted);
             if (farm.virtualStatus !== 200) {
                 farm.route = "sin-respuesta";
                 return;
@@ -101,6 +107,10 @@ function sendDiagnostic(now) {
             norte: farms[0].route, sur: farms[1].route,
             virtualNorte: farms[0].virtualStatus || 0, virtualSur: farms[1].virtualStatus || 0,
             postNorte: farms[0].postStatus || 0, postSur: farms[1].postStatus || 0,
+            virtualMsNorte: typeof farms[0].virtualMs === "number" ? farms[0].virtualMs : null,
+            virtualMsSur: typeof farms[1].virtualMs === "number" ? farms[1].virtualMs : null,
+            postMsNorte: typeof farms[0].postMs === "number" ? farms[0].postMs : null,
+            postMsSur: typeof farms[1].postMs === "number" ? farms[1].postMs : null,
             errorNorte: farms[0].error || "", errorSur: farms[1].error || ""
         };
         postPacket(diagClient, endpoint + "/diagnostico", payload);
@@ -117,10 +127,10 @@ function loop() {
     for (var i = 0; i < farms.length; i++) {
         var farm = farms[i];
         if (expire(virtualClients[i], farm.virtualStarted, now)) {
-            virtualClients[i] = null; farm.route = "sin-respuesta"; farm.virtualStatus = 0;
+            virtualClients[i] = null; farm.route = "sin-respuesta"; farm.virtualStatus = 0; farm.virtualMs = null;
         }
         if (expire(forwardClients[i], farm.forwardStarted, now)) {
-            forwardClients[i] = null; farm.postStatus = 0; farm.error = "Timeout HTTP real (6 s); se reintentará";
+            forwardClients[i] = null; farm.postStatus = 0; farm.postMs = null; farm.error = "Timeout HTTP real (6 s); se reintentará";
         }
     }
     if (expire(diagClient, diagnosticStarted, now)) diagClient = null;

@@ -72,7 +72,7 @@ const pages = [
     ['tableEx', { Values: [column('Red', 'nombre'), column('Red', 'distancia_gw_m'), measure('Red', 'SNR simulado'), measure('Red', 'ToA calculado ms'), measure('Red', 'Latencia promedio ms')] }]
   ] }
 ];
-write('RiegoGuard.Report/definition/pages/pages.json', { $schema: schema('pagesMetadata', '1.0.0'), pageOrder: pages.map(p => p.name), activePageName: 'operacion' });
+write('RiegoGuard.Report/definition/pages/pages.json', { $schema: schema('pagesMetadata', '1.0.0'), pageOrder: ['red', ...pages.filter(p => p.name !== 'red').map(p => p.name)], activePageName: 'red' });
 for (const p of pages) {
   const directory = 'RiegoGuard.Report/definition/pages/' + p.name;
   write(directory + '/page.json', { $schema: schema('page', '2.0.0'), name: p.name, displayName: p.title, displayOption: 'FitToPage', width: 1280, height: 720 });

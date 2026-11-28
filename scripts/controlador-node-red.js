@@ -29,6 +29,11 @@ function unpack(data) {
 msg.payload = unpack(msg.payload);
 const command = msg.topic === 'orden-http';
 let topic = msg.topic;
+if (msg.status?.source?.id === 'rg-lora-mqtt') {
+  const fill = msg.status.fill;
+  bus.mqtt = { at: now, state: fill === 'green' ? 'online' : fill === 'red' ? 'offline' : 'pending' };
+  return null;
+}
 let value = msg.payload;
 let error;
 
@@ -53,7 +58,7 @@ if (command) {
 
 if (topic === 'central-http') {
   return [null, httpReply(200, { updatedAt: now, areas: telemetry.summary(central, now), storage: persistence?.status() || null,
-    packetTracer: bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null }), null];
+    mqtt: bus.mqtt || null, packetTracer: bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null }), null];
 }
 
 if (topic === 'red-status-http') {
@@ -69,8 +74,13 @@ if (topic === 'red-status-http') {
   if (!stages.includes(norte)) norte = 'esperando';
   if (!stages.includes(sur)) sur = 'esperando';
   const safe = v => typeof v === 'string' ? v.slice(0, 240) : '';
+  const timeMs = v => Number.isFinite(v) && v >= 0 && v <= 60000 ? v : null;
+  const timing = suffix => ({
+    virtualMs: timeMs(msg.payload?.['virtualMs' + suffix]), postMs: timeMs(msg.payload?.['postMs' + suffix])
+  });
   bus.packetTracer = { at: now, norte, sur, postNorte, postSur, virtualNorte, virtualSur,
-    errorNorte: safe(msg.payload.errorNorte), errorSur: safe(msg.payload.errorSur) };
+    timingNorte: timing('Norte'), timingSur: timing('Sur'),
+    errorNorte: safe(msg.payload?.errorNorte), errorSur: safe(msg.payload?.errorSur) };
   return [null, httpReply(200, { ok: true }), null];
 }
 
@@ -152,6 +162,7 @@ snapshot.transport = {
 };
 snapshot.central = telemetry.summary(central, now);
 snapshot.storage = persistence?.status() || null;
+snapshot.mqtt = bus.mqtt || null;
 snapshot.packetTracer = bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null;
 
 if (topic === 'estado-http') {

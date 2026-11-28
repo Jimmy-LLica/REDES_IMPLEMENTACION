@@ -43,10 +43,10 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
       for (const [index, sector] of (p.sectors || []).entries()) {
         for (const sensor of sector.sensors) {
           await client.query(`INSERT INTO fact_lecturas_suelo
-            (ts,ingestion_id,sensor_id,raw_adc,humedad_sin_calibrar,humedad_calibrada,en_banda,estado_sensor)
-            VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING`,
+            (ts,ingestion_id,sensor_id,raw_adc,humedad_sin_calibrar,humedad_calibrada,en_banda,estado_sensor,perfil_suelo)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
           [ts, ingestionId, farm + '-' + sensor.id, sensor.raw, sensor.uncalibrated, sensor.moisture,
-            sensor.valid ? sensor.moisture >= sector.lower && sensor.moisture <= sector.upper : null, sensor.valid ? 'ok' : 'averiado']);
+            sensor.valid ? sensor.moisture >= sector.lower && sensor.moisture <= sector.upper : null, sensor.valid ? 'ok' : 'averiado', sector.type]);
         }
       }
       // v2 conserva cuatro observaciones, nunca inventa las otras doce sondas.
@@ -57,10 +57,10 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
         [ts, ingestionId, farm + '-S' + (i + 1) + '-H1', moisture, moisture === null ? null : moisture >= 35 && moisture <= 45, 'legado-v2']);
       }
       await client.query(`INSERT INTO fact_operacion_hidraulica
-        (ts,ingestion_id,farm_id,sector_activo,valvula,caudal_l_min,presion_bar,litros_intervalo,temp_aire,humedad_aire,fuente,version)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT DO NOTHING`,
+        (ts,ingestion_id,farm_id,sector_activo,valvula,caudal_l_min,presion_bar,litros_intervalo,temp_aire,humedad_aire,fuente,version,perfil_suelo)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT DO NOTHING`,
       [ts, ingestionId, farm, p.valve ? farm + '-S' + p.valve : null, p.valve, p.flow, p.pressure, p.intervalLiters || 0,
-        p.air.temperature, p.air.humidity, p.source, p.v || 2]);
+        p.air.temperature, p.air.humidity, p.source, p.v || 2, p.sectors?.[p.valve - 1]?.type ?? null]);
       if (p.rf) {
         const r = p.rf;
         await client.query(`INSERT INTO fact_metricas_lorawan

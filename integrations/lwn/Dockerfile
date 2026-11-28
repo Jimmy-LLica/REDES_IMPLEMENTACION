@@ -12,5 +12,5 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /lwn /app/lwn
-COPY config.json /app/config.json
+COPY config.json suelos.json /app/
 CMD ["/app/lwn"]

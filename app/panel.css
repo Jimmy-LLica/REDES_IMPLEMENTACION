@@ -294,3 +294,35 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .report-card { overflow: hidden; }
 .report-card p { padding: 20px; }
 .report-card iframe { display: block; width: 100%; height: max(620px, 76vh); border: 0; }
+
+/* Laboratorio y perfiles de suelo */
+.network-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.network-grid > * { min-width: 0; }
+.network-path { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; margin: 16px 0; padding: 0; list-style: none; }
+.network-path li { position: relative; display: grid; align-content: start; gap: 5px; padding: 9px 7px; min-width: 0; border: 1px solid #cfe1db; border-radius: 7px; background: #edf5f1; }
+.network-path li:not(:last-child)::after { content: '›'; position: absolute; right: -11px; top: 50%; transform: translateY(-50%); color: #487367; font-weight: 700; }
+.network-path b, .network-path small { overflow-wrap: anywhere; }
+.network-path b { color: #20483c; font-size: 12px; }
+.network-path small { color: #405f56; font-size: 10px; }
+.network-table { min-width: max-content; width: 100%; }
+.network-table th, .network-table td { text-align: left; white-space: nowrap; font-size: 12px; padding: 9px 10px; }
+.network-note, .network-code { color: var(--muted); margin: 10px 0 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.network-code code, .network-test code { background: #eef4f0; padding: 1px 4px; }
+.network-readings { margin-top: 15px; }
+.network-test { border-top: 1px solid #e8efea; padding: 10px 0; font-size: 13px; line-height: 1.5; }
+.network-test summary { cursor: pointer; font-weight: 680; }
+.network-test p { margin: 8px 0 0; }
+.network-observe { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; margin-top: 10px; }
+.network-observe select { border: 1px solid #c8d8ce; border-radius: 6px; padding: 7px; background: white; color: var(--ink); }
+.scene-sector-reading { text-align: right; }
+.scene-sectors li div { display: grid; gap: 3px; }
+.scene-sectors li small { color: var(--muted); font-size: 10px; line-height: 1.4; }
+.scene-sectors li[data-soil] b { color: #27211b; }
+.scene-sectors li[data-soil="arenoso"] b { background: #efd3aa; }
+.scene-sectors li[data-soil="franco_arenoso"] b { background: #d7ac80; }
+.scene-sectors li[data-soil="franco"] b { background: #b99d82; }
+.scene-sectors li[data-soil="franco_arcilloso"] b { background: #d48c75; }
+.report-card { margin-top: 15px; }
+.report-card p { padding: 0; font-size: 13px; }
+
+@media (max-width: 950px) { .network-grid { grid-template-columns: 1fr; } }

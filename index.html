@@ -42,12 +42,13 @@
         <span><strong>RiegoGuard</strong><small>TACNA, PERÚ</small></span>
       </div>
       <nav class="navigation" aria-label="Vistas del sistema">
-        <button class="nav-button current" data-view="simulation" aria-current="page"><svg><use href="#i-grid"/></svg> Simulación</button>
+        <button class="nav-button current" data-view="network" aria-current="page"><svg><use href="#i-wifi"/></svg> Redes</button>
+        <button class="nav-button" data-view="simulation"><svg><use href="#i-grid"/></svg> Simulación</button>
         <button class="nav-button" data-view="parcel3d"><svg><use href="#i-cube"/></svg> Parcela 3D</button>
         <button class="nav-button" data-view="integration"><svg><use href="#i-chip"/></svg> Enlace ESP32</button>
         <button class="nav-button" data-view="central"><svg><use href="#i-activity"/></svg> Central de parcelas</button>
         <button class="nav-button" data-view="experiment"><svg><use href="#i-chart"/></svg> Comparativa E4</button>
-        <button class="nav-button" data-view="report" id="report-link" hidden><svg><use href="#i-chart"/></svg> Power BI</button>
+        <button class="nav-button" data-view="report"><svg><use href="#i-chart"/></svg> Analítica</button>
         <a class="nav-button" id="native-link" href="/riego/medidores" target="_top" hidden><svg><use href="#i-gauge"/></svg> Medidores</a>
       </nav>
       <div class="sidebar-end">
@@ -66,7 +67,75 @@
       </header>
       <p id="command-feedback" class="command-feedback" role="status" hidden></p>
 
-      <section id="simulation" aria-labelledby="simulation-title">
+      <section id="network" aria-labelledby="network-title">
+        <div class="page-heading">
+          <div><h1 id="network-title">Laboratorio de redes</h1><p>Comprueba el recorrido de los datos desde cada parcela hasta Node-RED.</p></div>
+          <button class="button outline" id="network-export" disabled><svg><use href="#i-download"/></svg> Descargar observaciones</button>
+        </div>
+        <div class="network-grid">
+          <article class="card">
+            <div class="card-heading"><div><h2>Packet Tracer</h2><p>Enrutamiento IPv4 y transporte HTTP</p></div><span class="pill neutral" id="lab-packet">Sin diagnóstico</span></div>
+            <ol class="network-path" aria-label="Ruta de Packet Tracer">
+              <li><b>Norte y Sur</b><small>Dos LAN /24</small></li>
+              <li><b>R-TACNA</b><small>Rutas conectadas</small></li>
+              <li><b>Pasarela</b><small>10.40.30.10</small></li>
+              <li><b>Node-RED</b><small id="network-http">POST HTTP</small></li>
+            </ol>
+            <div class="table-scroll"><table class="network-table">
+              <thead><tr><th>Estación</th><th>HTTP virtual</th><th>POST a Node-RED</th></tr></thead><tbody id="lab-packet-rows"></tbody>
+            </table></div>
+            <p class="network-note">Los ms miden ida y vuelta de la solicitud HTTP. Usa ICMP en Cisco para comprobar la conectividad IP.</p>
+          </article>
+          <article class="card">
+            <div class="card-heading"><div><h2>LoRaWAN y MQTT</h2><p>AU915 · OTAA · tres nodos simulados</p></div><span class="pill neutral" id="lab-mqtt">Sin estado MQTT</span></div>
+            <ol class="network-path" aria-label="Ruta de LoRaWAN">
+              <li><b>Nodos LWN</b><small>Trama de 46 B</small></li>
+              <li><b>Gateway</b><small>Semtech UDP 1700</small></li>
+              <li><b>ChirpStack</b><small>Red y aplicación</small></li>
+              <li><b>Mosquitto</b><small>MQTT TCP 1883</small></li>
+            </ol>
+            <p class="network-code"><code>application/+/device/+/event/up</code> · suscripción QoS 1</p>
+            <p class="network-note" id="lab-mqtt-detail">El estado del broker indica si el suscriptor tiene sesión. Los uplinks confirman la ruta de extremo a extremo.</p>
+            <div class="network-observe">
+              <label for="lab-sf">Factor de dispersión</label>
+              <select id="lab-sf"><option value="7">SF7</option><option value="8">SF8</option><option value="9">SF9</option><option value="10">SF10</option><option value="11">SF11</option><option value="12">SF12</option></select>
+              <output id="lab-toa" for="lab-sf"></output>
+            </div>
+            <p class="network-note">Cálculo para 46 B de aplicación, 13 B de cabeceras y 125 kHz. Cambiar SF aquí solo modifica el cálculo.</p>
+          </article>
+        </div>
+        <article class="card network-readings">
+          <div class="card-heading"><div><h2>Recepción por parcela</h2><p>Métricas RF simuladas y entrega estimada por huecos de FCnt en una sesión.</p></div></div>
+          <div class="table-scroll"><table class="network-table">
+            <thead><tr><th>Parcela</th><th>Fuente</th><th>Vigencia</th><th>Recibidos</th><th>Distancia*</th><th>RSSI</th><th>SNR</th><th>SF · MHz</th><th>ToA</th><th>Latencia†</th><th>FCnt</th><th>Entrega</th></tr></thead>
+            <tbody id="lab-link-rows"></tbody>
+          </table></div>
+          <p class="network-note">* Distancia de escenario al gateway de Tacna Centro. † Tiempo desde la adquisición hasta la recepción en Node-RED.</p>
+        </article>
+        <article class="card network-readings">
+          <div class="card-heading"><div><h2>Pruebas de conectividad</h2><p>Registra el estado normal, aplica el cambio y toma otra observación al recuperar el enlace.</p></div></div>
+          <details class="network-test"><summary>Packet Tracer · aislar Tacna Norte</summary>
+            <p>En Realtime, ejecuta las estaciones y la pasarela. Comprueba el ping con Add Simple PDU y las tres interfaces de R-TACNA con <code>show ip interface brief</code>. Si LoRaWAN está alimentando Norte y Sur, pausa LWN y espera que venzan sus muestras antes de esta prueba.</p>
+            <p>En R-TACNA ejecuta <code>enable</code>, <code>configure terminal</code>, <code>interface GigabitEthernet0/0</code> y <code>shutdown</code>. Comprueba que Norte deja de recibir, mientras Sur sigue. Restablece con <code>no shutdown</code>. En Simulation filtra ARP, ICMP, TCP y HTTP para seguir el recorrido; vuelve a Realtime para comprobar la vigencia.</p>
+          </details>
+          <details class="network-test"><summary>LoRaWAN · corte del gateway y recuperación</summary>
+            <p>En el VPS, entra a <code>cd /root/riegoguard/current/integrations</code>. Para interrumpir el paso Semtech UDP ejecuta <code>docker compose --env-file /root/riegoguard/stack.env stop gateway-bridge</code>. La sesión MQTT puede seguir conectada. Las muestras LoRaWAN vencen a los 90 s.</p>
+            <p>Ejecuta <code>docker compose --env-file /root/riegoguard/stack.env start gateway-bridge</code> y comprueba nuevas tramas y los huecos de FCnt observados. El simulador registra descartes RF en los logs de LWN.</p>
+          </details>
+          <details class="network-test"><summary>MQTT · verificar el broker y la suscripción</summary>
+            <p>En <code>/root/riegoguard/current/integrations</code>, ejecuta <code>docker compose --env-file /root/riegoguard/stack.env exec mosquitto mosquitto_sub -t 'application/+/device/+/event/up' -q 1 -C 3 -v</code>. Compara el DevEUI, FCnt y metadatos RF del mensaje con la tabla.</p>
+            <p>Prueba <code>stop mosquitto</code> y luego <code>start mosquitto</code> con el mismo prefijo Docker Compose. Observa cómo cambia la sesión en el panel y cuándo vuelven los uplinks.</p>
+          </details>
+          <div class="network-observe">
+            <label for="network-phase">Fase</label>
+            <select id="network-phase"><option>Normal</option><option>Corte</option><option>Recuperación</option></select>
+            <button class="button outline" id="network-capture" disabled>Registrar observación</button>
+            <span role="status" id="network-records">0 observaciones</span>
+          </div>
+        </article>
+      </section>
+
+      <section id="simulation" aria-labelledby="simulation-title" hidden>
         <div class="page-heading">
           <div><h1 id="simulation-title">Panel de riego</h1><p>Monitorea la humedad, las válvulas y la conducción compartida.</p></div>
           <span class="clock"><svg><use href="#i-clock"/></svg><span id="clock">Día 1 · 06:00</span></span>
@@ -120,7 +189,7 @@
 
       <section id="parcel3d" aria-labelledby="parcel3d-title" hidden>
         <div class="page-heading">
-          <div><h1 id="parcel3d-title">Parcela 3D</h1><p>Recorre la parcela y sigue el agua hasta el sector activo.</p></div>
+          <div><h1 id="parcel3d-title">Parcela 3D</h1><p>Compara la distribución de suelos, las bandas de humedad y el estado de cada sector.</p></div>
           <label>Parcela <select id="scene-farm"><option value="tacna-centro">Tacna Centro · Wokwi</option><option value="tacna-norte">Tacna Norte</option><option value="tacna-sur">Tacna Sur</option><option value="tacna-este">Tacna Este</option></select></label>
           <span class="clock"><svg><use href="#i-clock"/></svg><span id="clock3d">Día 1 · 06:00</span></span>
         </div>
@@ -128,7 +197,7 @@
           <section class="card scene-card" aria-label="Escena interactiva">
             <div class="scene-stage">
               <canvas id="scene" tabindex="0" aria-label="Parcela en 3D. Arrastra o usa las flechas para orbitar. Usa más y menos para acercar o alejar."></canvas>
-              <div class="scene-tag"><svg><use href="#i-cube"/></svg> Parcela de 400 m²</div>
+              <div class="scene-tag"><svg><use href="#i-cube"/></svg><span id="scene-name">Tacna Centro · 400 m²</span></div>
               <div class="spray-badge" id="scene-spray" hidden><svg><use href="#i-water"/></svg><span id="scene-spray-label"></span></div>
               <div class="camera-tools" aria-label="Controles de cámara">
                 <button id="zoom-in" type="button" aria-label="Acercar" title="Acercar"><svg><use href="#i-plus"/></svg></button>
@@ -142,7 +211,7 @@
             <div class="control-heading"><span class="metric-icon blue"><svg><use href="#i-water"/></svg></span><div><h2 id="scene-details-title">Conducción</h2><p id="scene-source">Simulador interno</p></div></div>
             <div class="scene-metrics"><span><small>Caudal</small><b id="scene-flow">0,0</b><small>L/min</small></span><span><small>Presión</small><b id="scene-pressure">0,0</b><small>bar</small></span></div>
             <p id="scene-sample" class="scene-sample"></p>
-            <ul class="scene-sectors" id="scene-sectors"></ul>
+            <p id="scene-profile-note" class="network-note"></p><ul class="scene-sectors" id="scene-sectors"></ul>
             <label class="scene-fault-label" for="scene-fault">Condición hidráulica</label>
             <select class="scene-fault" id="scene-fault"><option value="normal">Normal</option><option value="flow">Caudal bajo</option><option value="pressure">Presión baja</option></select>
             <div class="status-note" id="scene-status" role="status"><svg><use id="scene-status-icon" href="#i-info"/></svg><div><strong id="scene-status-title">Sistema en espera</strong><p id="scene-status-detail">Inicia el riego para activar el controlador.</p></div></div>
@@ -204,11 +273,18 @@
       </section>
 
       <section id="report" aria-labelledby="report-title" hidden>
-        <div class="page-heading"><div><h1 id="report-title">Power BI</h1></div>
-          <a class="button outline" id="report-open" target="_blank" rel="noopener noreferrer" hidden>Abrir en Power BI</a>
+        <div class="page-heading"><div><h1 id="report-title">Analítica de RiegoGuard</h1><p>Datos acumulados de las parcelas y del enlace LoRaWAN.</p></div></div>
+        <div class="card network-readings">
+          <div class="card-heading"><div><h2>Resumen de la central</h2><p id="report-storage"></p></div></div>
+          <div class="table-scroll"><table class="network-table">
+            <thead><tr><th>Parcela</th><th>Paquetes</th><th>Muestras de suelo</th><th>Muestras en banda</th><th>Volumen estimado</th><th>Entrega LoRaWAN</th></tr></thead>
+            <tbody id="report-local-rows"></tbody>
+          </table></div>
+          <p class="network-note">La entrega es una estimación por FCnt. Los litros corresponden a intervalos observados con la válvula abierta.</p>
         </div>
         <div class="card report-card">
-          <p id="report-status" role="status">Cargando informe…</p>
+          <div class="card-heading"><h2>Power BI Service</h2><a class="button outline" id="report-open" target="_blank" rel="noopener noreferrer" hidden>Abrir en Power BI</a></div>
+          <p id="report-status" role="status">Informe externo pendiente de vincular.</p>
           <iframe id="report-frame" title="Informe Power BI de RiegoGuard" allowfullscreen hidden></iframe>
         </div>
       </section>
@@ -234,6 +310,7 @@
   <script src="app/agronomia.js"></script>
   <script src="app/simulador.js"></script>
   <script src="app/telemetria.js"></script>
+  <script src="app/lorawan.js"></script>
   <script src="app/parcela3d.js"></script>
   <script src="app/panel.js"></script>
 </body>

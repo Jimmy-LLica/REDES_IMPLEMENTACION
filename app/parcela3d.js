@@ -8,6 +8,12 @@ const Parcela3D = (() => {
   const START = { yaw: 0.48, pitch: 0.70, distance: 34 };
   const BED_WIDTH = 8.7;
   const BED_LENGTH = 6.8;
+  const SOILS = {
+    arenoso: ['#d4ac74', '#be945e', '#b18853', '#e1ba88'],
+    franco_arenoso: ['#ad835b', '#98704b', '#946845', '#ba9166'],
+    franco: ['#7e6147', '#73563c', '#6d523a', '#927457'],
+    franco_arcilloso: ['#a76049', '#8a4b36', '#8f503d', '#b97155']
+  };
   const GREEN = ['#437552', '#5e9360', '#6ba46d', '#88b879', '#aec589'];
   const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
   const dot = (p, v) => p[0] * v[0] + p[1] * v[1] + p[2] * v[2];
@@ -167,15 +173,16 @@ const Parcela3D = (() => {
       const furrows = [];
       PLOTS.forEach(({ x, z }, i) => {
         const open = i === current.active;
+        const soil = SOILS[current.profiles?.[i]] || SOILS.franco;
         box(beds, x, .02, z, BED_WIDTH + .28, .11, BED_LENGTH + .22, open
           ? ['#4d9bb2', '#517782', '#4e8498']
           : ['#ad9877', '#a39173', '#c6b08d']);
         box(beds, x, .12, z, BED_WIDTH, .18, BED_LENGTH, open
           ? ['#866f56', '#6a5849', '#77644f']
-          : ['#a48360', '#8d7051', '#93775a']);
+          : soil);
         for (let row = 0; row < 5; row++) {
           box(furrows, x, .301, z + (row - 2) * 1.06, 7.8, .018, .31,
-            open ? ['#625c4b', '#625c4b', '#625c4b'] : ['#8d7657', '#8d7657', '#8d7657']);
+            open ? ['#625c4b', '#625c4b', '#625c4b'] : [soil[3], soil[1], soil[2]]);
         }
       });
       paint(beds);
@@ -340,7 +347,7 @@ const Parcela3D = (() => {
       visibility(value) { visible = value; queue(); },
       setState(data) {
         current = data;
-        const signature = [data.active, data.flow, data.pressure, JSON.stringify(data.sectors.map(s=>s.sensors?.map(p=>p.valid))),
+        const signature = [data.profiles?.join(), data.active, data.flow, data.pressure, JSON.stringify(data.sectors.map(s=>s.sensors?.map(p=>p.valid))),
           ...data.sectors.map((sector) => sector.valid ? sector.moisture.toFixed(data.measured ? 2 : 1) : '—')].join('/');
         if (signature !== lastSignature) {
           lastSignature = signature;

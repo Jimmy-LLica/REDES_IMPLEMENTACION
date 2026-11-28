@@ -2,7 +2,7 @@
 
 La implementación es una simulación. Wokwi representa las entradas del ESP32 y sus salidas; LWN genera tráfico LoRaWAN cifrado hacia ChirpStack. Los valores de suelo, geometría de cobertura y modelo RF son parámetros de ensayo. Se necesita desplegar el stack para verificar el recorrido completo por MQTT y SQL.
 
-Para el despliegue automático desde GitHub usa [VPS.md](VPS.md). Docker se ejecuta en el VPS. Tu PC conserva Wokwi, Packet Tracer y Power BI Desktop.
+Para el despliegue automático desde GitHub usa [la guía del VPS](VPS-WEB.md). Docker se ejecuta en el VPS. Tu PC conserva Wokwi, Packet Tracer y Power BI Desktop.
 
 ## Componentes incorporados
 
@@ -18,9 +18,30 @@ Para el despliegue automático desde GitHub usa [VPS.md](VPS.md). Docker se ejec
 | Power BI | `powerbi/RiegoGuard.pbip`, tres páginas, doce visuales, consultas nativas PostgreSQL en modo Import |
 | Packet Tracer | Se conserva como laboratorio alternativo de conectividad IP; sigue conectado al endpoint `/riegoguard/red` |
 
+## Laboratorio de redes
+
+La vista inicial **Redes** permite registrar observaciones Normal, Corte y Recuperación y exportarlas a CSV. Registra los ensayos por separado para poder comparar el antes y el después.
+
+1. Comprueba IPv4 en Packet Tracer. Norte está en `10.40.10.0/24`, Sur en `10.40.20.0/24` y la pasarela en `10.40.30.0/24`. Verifica interfaces, rutas conectadas e ICMP en R-TACNA. Corta Gi0/0 y observa que solo Norte pierde el servicio. Compara los códigos y tiempos de ida y vuelta de HTTP virtual y POST de la pasarela.
+2. Comprueba LoRaWAN y MQTT. Observa un uplink OTAA y usa la suscripción del panel para confirmar los eventos de aplicación. Detén solo Gateway Bridge. MQTT puede seguir conectado aunque los uplinks venzan. Restablece el gateway y compara FCnt. En una segunda prueba detén Mosquitto y observa el cambio de sesión.
+3. Compara SF7 y SF12 con el cálculo de tiempo en aire. La tabla muestra el SF que llegó de ChirpStack y el ToA calculado para esa trama. RSSI y SNR son simulados. El cálculo manual de SF no cambia los valores de los nodos.
+
+**Analítica** abre con un resumen de la central alimentado por la telemetría aceptada. Para mostrar además el informe de Microsoft usa un enlace de Power BI Service en `RG_POWERBI_EMBED_URL`. La autoría y el archivo PBIP siguen disponibles. [Configurar Power BI en el VPS](VPS-WEB.md#mostrar-power-bi-dentro-de-riegoguard)
+
 ## Suelos y control
 
-Cada parcela usa S1 arenoso (12–18 % VWC), S2 franco-arenoso (18–26 %), S3 franco (26–35 %) y S4 franco-arcilloso (35–45 %). Las curvas cuadráticas están en `app/agronomia.js`, junto con CC, PMP, secado y ganancia. Las cifras no provienen de una calibración de campo. La lectura sin calibrar es un índice inverso ADC 0–100 y no una medición VWC; su diferencia respecto a la lectura calibrada tampoco es un error frente a una referencia medida.
+Los perfiles que se muestran en Parcela 3D son parámetros de ensayo. Cada parcela usa una combinación propia.
+
+| Parcela | S1 | S2 | S3 | S4 |
+| --- | --- | --- | --- | --- |
+| Centro | Arenoso | Franco-arenoso | Franco | Franco-arcilloso |
+| Norte | Arenoso | Arenoso | Franco-arenoso | Franco |
+| Sur | Franco-arcilloso | Franco | Franco-arcilloso | Franco-arenoso |
+| Este | Franco | Franco | Franco-arenoso | Franco-arcilloso |
+
+Los colores distinguen los perfiles incluso cuando la parcela está desconectada. El panel identifica ese caso como perfiles de diseño. La banda se toma de la calibración aplicada si hay una muestra vigente. El .pkt anterior y las tramas RG3 sin el bit de diseño mantienen la calibración original. SQL conserva el perfil usado por cada muestra o lo infiere del orden original para los registros previos.
+
+Las curvas cuadráticas están en `app/agronomia.js`, junto con CC, PMP, secado y ganancia. Las cifras son de simulación. La lectura sin calibrar es un índice inverso ADC 0–100. La diferencia con la lectura calibrada compara un índice y una estimación VWC.
 
 El controlador abre el sector válido con mayor déficit relativo y cierra al alcanzar su umbral superior. Una sola válvula puede estar abierta por parcela. En Centro se exige confirmación del ESP32 para contabilizar el riego. Permanecen las protecciones hidráulicas de 7 L/min, 1,2 bar, dos muestras distintas y rearme con valores recuperados; límite de 240 minutos virtuales para automatizado. Un corte de telemetría de Centro cierra y pausa el controlador; el firmware cierra al pasar 3,2 segundos sin consigna.
 
@@ -34,7 +55,7 @@ Norte y Sur conservan la última lectura e históricos. Al pasar **8,5 segundos*
 
 La pasarela anterior dejaba ocupada una petición mientras esperaba `onDone`; si esa devolución no llegaba, no volvía a consultar esa estación. Ahora abandona la petición a los seis segundos y reintenta. También se muestran rechazos HTTP 409 por reloj desfasado, muestra antigua, repetición o secuencia fuera de orden. No se amplió el TTL para ocultar un corte.
 
-Prueba el archivo `.pkt` actualizado desde disco, en Realtime, y arranca los programas de PARCELA-NORTE, PARCELA-SUR y PASARELA-NODERED. Permite el HTTP real en las preferencias de Packet Tracer si aún no está autorizado. Si usas el VPS, mantén abierto el túnel descrito en VPS.md y deja libre el puerto local 1880.
+Prueba el archivo `.pkt` actualizado desde disco, en Realtime, y arranca los programas de PARCELA-NORTE, PARCELA-SUR y PASARELA-NODERED. Permite el HTTP real en las preferencias de Packet Tracer si aún no está autorizado. Si usas el VPS, descarga la edición HTTPS desde Enlace ESP32. Para el archivo local puedes abrir el túnel opcional descrito en VPS.md.
 
 1. En `/riegoguard/central`, comprueba que `packetTracer.online` sea `true`, HTTP virtual 200 y POST 200 en Norte y Sur.
 2. Espera dos segundos y vuelve a consultar. Deben aumentar `packets` y `last.seq` y disminuir la edad tras cada recepción.
@@ -51,7 +72,7 @@ RG3 usa una trama propia **de 46 bytes**, no un estándar agrícola de 18 bytes.
 | Bytes | Campo |
 | --- | --- |
 | 0 | Versión 3 |
-| 1 | Válvula 0–4 |
+| 1 | Válvula 0–4 en los bits bajos. Bit 7 indica los perfiles propios de la parcela |
 | 2–3 | Temperatura int16 /100 |
 | 4–5 | Humedad de aire uint16 /100 |
 | 6–7 | Caudal uint16 /100 |
