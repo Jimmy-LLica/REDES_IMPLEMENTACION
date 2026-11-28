@@ -4,9 +4,9 @@ release="${1:?Falta SHA del commit}"
 [[ "$release" =~ ^[a-f0-9]{40}$ ]]
 root="$HOME/riegoguard"
 folder="$root/releases/$release"
-archive="$HOME/riego-$release.tar.gz"
+archive="$(realpath -e "${2:?Falta el archivo del commit}")"
 mkdir -p "$folder"
-tar -xzf "$archive" -C "$folder"
+tar -xzf "$archive" -C "$folder" --strip-components=1
 cd "$folder/integrations"
 if [[ -f "$root/stack.env" ]]; then cp "$root/stack.env" .env; fi
 # La preparación se ejecuta con Node portátil del contenedor, sin instalar Node en el VPS.

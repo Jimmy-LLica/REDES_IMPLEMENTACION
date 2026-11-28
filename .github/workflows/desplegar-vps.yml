@@ -1,4 +1,4 @@
-name: RiegoGuard - pruebas y despliegue VPS
+name: RiegoGuard - validar para el VPS
 on:
   push:
     branches: [main]
@@ -26,6 +26,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Pruebas y generación del flujo
         run: |
+          bash -n integrations/actualizar-vps.sh
+          bash -n integrations/instalar-vps.sh
+          bash -n integrations/desplegar.sh
           node --version
           npm test
           npm run build
@@ -48,32 +51,3 @@ jobs:
         run: |
           npm ci --prefix integrations --ignore-scripts --no-audit --no-fund
           node integrations/probar-sql.js
-  desplegar:
-    needs: validar
-    if: vars.RG_DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Empaquetar y desplegar por SSH
-        env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
-          VPS_USER: ${{ secrets.VPS_USER }}
-          VPS_PORT: ${{ secrets.VPS_PORT }}
-          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
-          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9.-]+$ ]]
-          [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
-          port="${VPS_PORT:-22}"
-          [[ "$port" =~ ^[0-9]+$ ]]
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$VPS_SSH_KEY" | tr -d '\r' > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$VPS_KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
-          git archive --format=tar.gz -o /tmp/riegoguard.tar.gz HEAD
-          ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -o ConnectTimeout=15 -i "$HOME/.ssh/id_ed25519")
-          scp "${ssh_opts[@]}" -P "$port" /tmp/riegoguard.tar.gz "$VPS_USER@$VPS_HOST:riego-$GITHUB_SHA.tar.gz"
-          ssh "${ssh_opts[@]}" -p "$port" "$VPS_USER@$VPS_HOST" "bash -s -- '$GITHUB_SHA'" < integrations/desplegar.sh

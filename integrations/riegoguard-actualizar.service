@@ -1,0 +1,13 @@
+[Unit]
+Description=Actualizar RiegoGuard desde GitHub
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=root
+Environment=HOME=/root
+WorkingDirectory=/root/riegoguard
+ExecStart=/bin/bash /root/riegoguard/actualizar-vps.sh
+TimeoutStartSec=45min
