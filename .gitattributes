@@ -1,0 +1,9 @@
+node_modules export-ignore
+context export-ignore
+.config.* export-ignore
+*.docx export-ignore
+*.pptx export-ignore
+*.backup export-ignore
+*.sh text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf

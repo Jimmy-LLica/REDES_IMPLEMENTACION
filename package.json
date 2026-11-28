@@ -9,7 +9,7 @@
     "build": "node scripts/generar-flujo.js",
     "esp32:prueba": "node scripts/esp32-prueba.js",
     "e4": "node scripts/ejecutar-e4.js",
-    "test": "node --test scripts/simulador.test.js scripts/telemetria.test.js"
+    "test": "node --test scripts/simulador.test.js scripts/telemetria.test.js scripts/mejoras-v2.test.js"
   },
   "dependencies": {
     "@flowfuse/node-red-dashboard": "1.36.0",

@@ -1,0 +1,137 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const agro = require('../app/agronomia');
+const telemetry = require('../app/telemetria');
+const model = require('../app/simulador');
+const lora = require('../app/lorawan');
+const { create } = require('../app/persistencia');
+const time = 1800000000000;
+const raw = () => agro.TYPES.flatMap(t => Array(4).fill(agro.rawFor(agro.PROFILES[t].lower - 1, t)));
+const packet = extra => ({ v: 3, farm: 'tacna-centro', boot: 'v3-test', seq: 1, sampledAt: time,
+  raw: raw(), valve: 0, flow: 12, pressure: 1.8, air: { temperature: 24, humidity: 55 }, ...extra });
+
+test('Las cuatro curvas son inversas, monótonas y reproducen CC en el extremo húmedo', () => {
+  for (const [type, p] of Object.entries(agro.PROFILES)) {
+    assert.ok(Math.abs(agro.calibrate(p.wet, type) - p.cc) < 1e-7);
+    assert.ok(agro.calibrate(1500, type) > agro.calibrate(2500, type));
+    assert.ok(Math.abs(agro.calibrate(agro.rawFor(p.lower, type), type) - p.lower) < .02);
+  }
+});
+test('Las cuatro parcelas existen y una avería por sector permite seguir con tres sondas', () => {
+  assert.equal(Object.keys(agro.FARMS).length, 4);
+  for (let i = 0; i < 4; i++) {
+    const values = raw(); values[i * 4] = null;
+    const sector = agro.sectors(values)[i];
+    assert.equal(sector.coverage, 75); assert.equal(sector.operational, true);
+    values[i * 4 + 1] = 4095;
+    assert.equal(agro.sectors(values)[i].operational, false);
+    assert.equal(agro.sectors(values)[i].moisture, null);
+  }
+});
+for (let index = 0; index < 4; index++) test('S' + (index + 1) + ' controla por su banda v3 y cierra ante dos averías', () => {
+  const state = model.create(); const store = {}; let seq = 0;
+  const values = agro.TYPES.flatMap((t, i) => Array(4).fill(agro.rawFor(agro.PROFILES[t][i === index ? 'lower' : 'upper'] - (i === index ? 1 : 0), t)));
+  const supply = (valve, data = values) => {
+    const result = telemetry.accept(store, packet({ raw: data, seq: ++seq, sampledAt: time + seq, valve }), 'wokwi', time + seq, model.CONFIG);
+    assert.ok(result.packet, result.error); model.setSupply(state, true, result.packet);
+  };
+  supply(0); model.dispatch(state, 'start'); assert.equal(state.active, index);
+  const initial = state.sectors[index].moisture;
+  supply(index + 1); model.dispatch(state, 'tick'); assert.ok(state.sectors[index].moisture > initial);
+  const one = [...values]; one[index * 4] = null; supply(index + 1, one);
+  assert.equal(state.active, index);
+  one[index * 4 + 1] = null; supply(index + 1, one);
+  assert.equal(state.active, null); assert.equal(state.sectors[index].valid, false);
+});
+test('RG3 y el decoder de ChirpStack conservan las 16 lecturas, incluyendo avería y temperatura negativa', async () => {
+  const input = packet({ sampledAt: time, air: { temperature: -2.5, humidity: 55 }, raw: raw().map((v, i) => i === 5 ? null : v) });
+  const bytes = lora.encode(input); assert.equal(bytes.length, 46);
+  const decoded = lora.decode(bytes); assert.deepEqual(decoded.raw, input.raw);
+  assert.equal(decoded.air.temperature, -2.5);
+  const sandbox = vm.createContext({});
+  vm.runInContext(await fs.readFile(path.join(__dirname, '../integrations/decoder-chirpstack.js'), 'utf8'), sandbox);
+  assert.deepEqual(JSON.parse(JSON.stringify(sandbox.decodeUplink({ fPort: 10, bytes: [...bytes] }).data)), decoded);
+  assert.throws(() => lora.decode(bytes.slice(0, 18)));
+});
+test('LoRaWAN conserva tiempo de adquisición y RF; un uplink viejo no se convierte en actual', () => {
+  const event = { deviceInfo: { devEui: 'a840410000000003' }, devAddr: '01020304', fPort: 10, fCnt: 4,
+    data: Buffer.from(lora.encode(packet())).toString('base64'),
+    rxInfo: [{ gatewayId: '70b3d57ed006fc00', rssi: -112, snr: 2 }],
+    txInfo: { frequency: 915200000, modulation: { lora: { spreadingFactor: 12, bandwidth: 125000 } } } };
+  const parsed = lora.uplink(event, time + 1000);
+  assert.equal(parsed.sampledAt, time); assert.equal(parsed.rf.rssi, -112);
+  assert.equal(parsed.boot, 'lora-01020304');
+  const store = {};
+  assert.ok(telemetry.accept(store, parsed, 'lorawan', time + 1000, model.CONFIG).packet);
+  assert.equal(telemetry.accept({}, parsed, 'lorawan', time + 90000, model.CONFIG).status, 409);
+  const next = { ...parsed, seq: 8, sampledAt: time + 30000, rf: { ...parsed.rf, fcnt: 7 } };
+  telemetry.accept(store, next, 'lorawan', time + 30000, model.CONFIG);
+  assert.equal(store['tacna-este'].rfMissing, 2);
+  assert.equal(telemetry.summary(store, time + 30000).find(s => s.id === 'tacna-este').pdr, 50);
+});
+test('El corte de Packet Tracer vence a 8,5 s y deja el diagnóstico sin ampliar su vigencia', () => {
+  const store = {};
+  telemetry.accept(store, packet({ farm: 'tacna-norte' }), 'packet-tracer', time, model.CONFIG);
+  assert.equal(telemetry.summary(store, time + 8499)[1].online, true);
+  assert.equal(telemetry.summary(store, time + 8500)[1].online, false);
+  telemetry.accept(store, packet({ farm: 'tacna-norte', seq: 2 }), 'packet-tracer', time + 10000, model.CONFIG);
+  assert.match(telemetry.summary(store, time + 10000)[1].diagnostic.error, /vencida/);
+});
+test('La cola SQL sobrevive al reinicio y reintenta la transacción sin perder el registro', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rg-sql-'));
+  let failing = true; const statements = [];
+  const pool = { async connect() { if (failing) throw new Error('SQL desconectado'); return { async query(q) { statements.push(q); }, release() {} }; }, async end() {} };
+  let service = create({ root, pool, interval: 60000 });
+  const accepted = telemetry.accept({}, packet(), 'wokwi', time, model.CONFIG).packet;
+  await service.record('tacna-centro', accepted); await service.flush();
+  assert.equal(service.status().pending, 1); assert.equal(service.status().connected, false);
+  await service.close(); failing = false;
+  service = create({ root, pool, interval: 60000 }); await service.flush();
+  assert.equal(service.status().pending, 0); assert.equal(service.status().saved, 1);
+  assert.equal(statements.filter(q => q.includes('INSERT INTO fact_lecturas_suelo')).length, 16);
+  assert.ok(statements.includes('COMMIT'));
+  await service.close();
+});
+test('E4 usa las bandas agronómicas de la captura v3 para ambas estrategias', () => {
+  const result = model.experiment({ soil: [11, 17, 25, 34], soilTypes: agro.TYPES, flow: 12, pressure: 1.8 });
+  assert.equal(result.length, 2); assert.equal(result[0].daily.length, 7);
+  assert.ok(result[0].band > 0); assert.ok(result[0].liters > 0);
+  assert.notEqual(result[0].liters, model.experiment()[0].liters);
+});
+
+for (let index=0;index<4;index++) test('El riego v3 de S'+(index+1)+' termina en su umbral superior con perillas quietas',()=>{
+  const state=model.create();const store={};let seq=0;
+  const values=agro.TYPES.flatMap((t,i)=>Array(4).fill(agro.rawFor(agro.PROFILES[t][i===index?'lower':'upper']-(i===index?1:0),t)));
+  function supply(valve) {const now=time+(++seq)*700;const accepted=telemetry.accept(store,packet({raw:values,seq,sampledAt:now,valve}),'wokwi',now,model.CONFIG);model.setSupply(state,true,accepted.packet);}
+  supply(0);model.dispatch(state,'start');assert.equal(state.active,index);
+  for(let n=0;n<80&&state.active===index;n++){supply(index+1);model.dispatch(state,'tick');}
+  assert.equal(state.active,null);assert.ok(state.sectors[index].moisture>=agro.PROFILES[agro.TYPES[index]].upper);
+});
+test('La pasarela libera un HTTP virtual bloqueado y continúa consultando la otra parcela',async()=>{
+  let now=time;const requests=[];
+  class Clock extends Date {constructor(){super(now);}}
+  const sandbox=vm.createContext({Date:Clock,Serial:{println(){}},delay(){},HTTPClient:class{
+    open(url){requests.push({url,client:this});if(url.includes('20.10'))this.onDone(0,'');}stop(){}
+  },RealHTTPClient:class{postWithHeader(){this.onDone(200,'');}}});
+  vm.runInContext(await fs.readFile(path.join(__dirname,'../packet-tracer/pasarela.js'),'utf8')+'\nsetup();loop();',sandbox);
+  now+=2500;vm.runInContext('loop()',sandbox);
+  assert.equal(requests.filter(r=>r.url.includes('10.40.10.10')).length,1);
+  now+=5000;vm.runInContext('loop()',sandbox);
+  assert.equal(requests.filter(r=>r.url.includes('10.40.10.10')).length,2);
+  assert.equal(requests.filter(r=>r.url.includes('10.40.20.10')).length,3);
+});
+test('Los eventos del controlador usan la misma cola SQL sin generar lecturas de suelo ficticias',async()=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'rg-events-'));const statements=[];
+  const pool={async connect(){return {async query(q){statements.push(q);},release(){}};},async end(){}};
+  const service=create({root,pool,interval:60000});
+  await service.recordEvents('tacna-centro','controller-test',[{id:1,title:'Válvula S1 cerrada',detail:'Caudal bajo',minute:380,kind:'alarm'}]);
+  await service.flush();assert.equal(service.status().pending,0);
+  assert.equal(statements.filter(q=>q.includes('INSERT INTO fact_eventos_alertas')).length,1);
+  assert.equal(statements.filter(q=>q.includes('INSERT INTO fact_lecturas_suelo')).length,0);
+  await service.close();
+});

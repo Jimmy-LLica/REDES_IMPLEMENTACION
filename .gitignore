@@ -10,3 +10,9 @@ npm-debug.log*
 # PlatformIO / IDE
 .pio/
 .vscode/.browse.c_cpp.db*
+integrations/.env
+integrations/claves-nodos.local.json
+integrations/node_modules/
+data/
+*.local.json
+**/.pbi/

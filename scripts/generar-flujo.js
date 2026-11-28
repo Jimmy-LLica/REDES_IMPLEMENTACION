@@ -6,6 +6,7 @@ const root = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const model = read('app/simulador.js');
+const agronomy = read('app/agronomia.js');
 const telemetry = read('app/telemetria.js');
 const html = read('index.html')
   .replace('<html lang="es">', '<html lang="es" data-runtime="node-red">')
@@ -86,7 +87,7 @@ const nodes = [
   }),
   editorNode('rg-esp32', 'function', {
     name: 'Control de riego',
-    initialize: model + '\n' + telemetry + '\ncontext.set("modelo", RiegoGuard);\ncontext.set("estado", RiegoGuard.create());'
+    initialize: agronomy + '\n' + model + '\n' + telemetry + '\ncontext.set("modelo", RiegoGuard);\ncontext.set("estado", RiegoGuard.create());'
       + '\ncontext.set("telemetria", Telemetria);\nlet datos = {};\ntry { datos = context.get("central", "historico") || {}; } catch {}\ncontext.set("central", datos);'
       + '\ncontext.set("bus", { boot: Date.now(), source: "wokwi", packet: null, packets: 0, connected: false, frame: 0, ticks: 0, actions: 0, action: null });',
     func: read('scripts/controlador-node-red.js').trim(),
@@ -133,6 +134,16 @@ return [
   group('rg-panel-group', 'rg-panel-page', 'Panel', 1, 12, false),
   group('rg-pipe', 'rg-native-page', 'Conducción compartida', 1, 12)
 ];
+
+nodes.push({ id: 'rg-mqtt-broker', type: 'mqtt-broker', name: 'Mosquitto local', broker: '${RG_MQTT_HOST}', port: '${RG_MQTT_PORT}',
+  clientid: 'riegoguard-nodered', autoConnect: true, usetls: false, protocolVersion: '4', keepalive: '30', cleansession: false,
+  autoUnsubscribe: true, birthTopic: '', closeTopic: '', willTopic: '' });
+nodes.push(editorNode('rg-lora-mqtt', 'mqtt in', { name: 'ChirpStack · uplinks LoRaWAN', topic: 'application/+/device/+/event/up',
+  qos: '1', datatype: 'json', broker: 'rg-mqtt-broker', nl: false, rap: false, rh: 0, inputs: 0,
+  x: 190, y: 660, wires: [['rg-lora-decoder']] }));
+nodes.push(editorNode('rg-lora-decoder', 'function', { name: 'RG3 · decodificar + RF', outputs: 1, libs: [], noerr: 0,
+  func: read('app/lorawan.js') + '\ntry { msg.payload = LoRaWAN.uplink(msg.payload); msg.topic = "lorawan"; return msg; } catch (error) { node.warn(error.message); return null; }',
+  x: 440, y: 660, wires: [['rg-esp32']] }));
 
 function textWidget(id, groupId, label, name, order, y, width = 0) {
   return editorNode(id, 'ui-text', {

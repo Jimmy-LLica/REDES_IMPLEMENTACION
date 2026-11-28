@@ -1,0 +1,55 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "calibracion-visual-3",
+  "position": {
+    "x": 652,
+    "y": 366,
+    "width": 604,
+    "height": 318,
+    "z": 3,
+    "tabOrder": 3
+  },
+  "visual": {
+    "visualType": "clusteredBarChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "tipo_suelo"
+                }
+              },
+              "queryRef": "Calibracion.tipo_suelo",
+              "nativeQueryRef": "tipo_suelo"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "Cobertura muestral operativa"
+                }
+              },
+              "queryRef": "Calibracion.Cobertura muestral operativa",
+              "nativeQueryRef": "Cobertura muestral operativa"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

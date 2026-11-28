@@ -9,14 +9,26 @@ var diagClient = null;
 var forwardClients = [null, null];
 var virtualClients = [null, null];
 var lastDiagnostic = 0;
+var lastPoll = 0;
+var requestTimeout = 6000;
+var diagnosticStarted = 0;
+
+function expire(client, started, now) {
+    if (!client || now - started < requestTimeout) return false;
+    try { if (typeof client.stop === "function") client.stop(); } catch (e) {}
+    return true;
+}
 
 function forward(index, farm, packet) {
     if (forwardClients[index]) return;
     try {
         var client = new RealHTTPClient();
         forwardClients[index] = client;
+        farm.forwardStarted = new Date().getTime();
         client.onDone = function (status, body) {
+            if (forwardClients[index] !== client) return;
             farm.postStatus = Number(status) || 0;
+            farm.error = farm.postStatus === 200 ? "" : String(body || "Petición sin respuesta").slice(0, 220);
             Serial.println(">>> " + farm.id + " -> Node-RED HTTP " + status + " (sec " + packet.seq + ")");
             forwardClients[index] = null;
         };
@@ -35,7 +47,9 @@ function pollFarm(index, farm, now) {
     try {
         var client = new HTTPClient();
         virtualClients[index] = client;
+        farm.virtualStarted = now;
         client.onDone = function (status, body) {
+            if (virtualClients[index] !== client) return;
             virtualClients[index] = null;
             farm.virtualStatus = Number(status) || 0;
             if (farm.virtualStatus !== 200) {
@@ -66,15 +80,18 @@ function pollFarm(index, farm, now) {
 
 function sendDiagnostic(now) {
     if (diagClient) return;
-    if (now - lastDiagnostic < 3000) return;
+    if (now - lastDiagnostic < 1000) return;
     lastDiagnostic = now;
     try {
         diagClient = new RealHTTPClient();
-        diagClient.onDone = function (status, body) { diagClient = null; };
+        diagnosticStarted = now;
+        var currentClient = diagClient;
+        diagClient.onDone = function (status, body) { if (diagClient === currentClient) diagClient = null; };
         var payload = {
             norte: farms[0].route, sur: farms[1].route,
             virtualNorte: farms[0].virtualStatus || 0, virtualSur: farms[1].virtualStatus || 0,
-            postNorte: farms[0].postStatus || 0, postSur: farms[1].postStatus || 0
+            postNorte: farms[0].postStatus || 0, postSur: farms[1].postStatus || 0,
+            errorNorte: farms[0].error || "", errorSur: farms[1].error || ""
         };
         if (typeof diagClient.post === "function") {
             diagClient.post(endpoint + "/diagnostico", "data=" + encodeURIComponent(JSON.stringify(payload)));
@@ -91,7 +108,20 @@ function setup() {
 
 function loop() {
     var now = new Date().getTime();
-    for (var i = 0; i < farms.length; i++) pollFarm(i, farms[i], now);
+    for (var i = 0; i < farms.length; i++) {
+        var farm = farms[i];
+        if (expire(virtualClients[i], farm.virtualStarted, now)) {
+            virtualClients[i] = null; farm.route = "sin-respuesta"; farm.virtualStatus = 0;
+        }
+        if (expire(forwardClients[i], farm.forwardStarted, now)) {
+            forwardClients[i] = null; farm.postStatus = 0; farm.error = "Timeout HTTP real (6 s); se reintentará";
+        }
+    }
+    if (expire(diagClient, diagnosticStarted, now)) diagClient = null;
+    if (now - lastPoll >= 2000) {
+        lastPoll = now;
+        for (var j = 0; j < farms.length; j++) pollFarm(j, farms[j], now);
+    }
     sendDiagnostic(now);
-    delay(2000);
+    delay(250);
 }

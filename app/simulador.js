@@ -1,6 +1,9 @@
 'use strict';
 
 const RiegoGuard = (() => {
+  const agro = typeof Agronomia !== 'undefined' ? Agronomia : require('./agronomia');
+  const lower = s => s.lower ?? CONFIG.lower;
+  const upper = s => s.upper ?? CONFIG.upper;
   const SECTORS = [
     { id: 'S1', area: 100, initial: 34, drying: 3.2 },
     { id: 'S2', area: 100, initial: 38, drying: 3.8 },
@@ -96,7 +99,7 @@ const RiegoGuard = (() => {
       return;
     }
     const sector = state.sectors.reduce((driest, item, index) => (
-      item.valid && item.moisture <= CONFIG.lower && (driest === null || item.moisture < state.sectors[driest].moisture)
+      item.valid && item.moisture <= lower(item) && (driest === null || item.moisture / lower(item) < state.sectors[driest].moisture / lower(state.sectors[driest]))
         ? index : driest
     ), null);
     if (sector !== null) openValve(state, sector);
@@ -110,8 +113,8 @@ const RiegoGuard = (() => {
       return next < SECTORS.length * CONFIG.slot ? next - offset : DAY - offset;
     }
     if (state.measured) return null;
-    return Math.max(0, Math.min(...state.sectors.map(({ moisture, drying }) =>
-      Math.ceil((moisture - CONFIG.lower) * DAY / drying)
+    return Math.max(0, Math.min(...state.sectors.filter(s => s.valid).map(s =>
+      Math.ceil((s.moisture - lower(s)) * DAY / s.drying)
     )));
   }
 
@@ -122,7 +125,7 @@ const RiegoGuard = (() => {
       for (const sector of state.sectors) {
         if (state.measured && !sector.valid) continue;
         const moisture = sector.moisture - sector.drying * minutes / DAY;
-        sector.moisture = Math.abs(moisture - CONFIG.lower) < 1e-8 ? CONFIG.lower : Math.max(0, moisture);
+        sector.moisture = Math.abs(moisture - lower(sector)) < 1e-8 ? lower(sector) : Math.max(0, moisture);
       }
       state.minute += minutes;
       log(state, 'Reloj adelantado', `Se omitieron ${minutes} minutos virtuales sin riego hasta el siguiente turno.`);
@@ -170,6 +173,16 @@ const RiegoGuard = (() => {
     const newBoot = state.soilBoot !== packet.boot;
     state.soilBoot = packet.boot;
     state.sectors.forEach((sector, index) => {
+      const profile = packet.sectors?.[index];
+      if (profile) {
+        Object.assign(sector, { type: profile.type, lower: profile.lower, upper: profile.upper,
+          cc: profile.cc, pmp: profile.pmp, drying: profile.drying, gain: profile.gain,
+          coverage: profile.coverage, sensors: profile.sensors });
+      } else if (sector.type) {
+        // Una entrada v2 no conserva las curvas/umbrales de una sesión v3 anterior.
+        for (const name of ['type','lower','upper','cc','pmp','gain','coverage','sensors']) delete sector[name];
+        sector.drying = SECTORS[index].drying;
+      }
       const value = packet.soil[index];
       if (value !== null && (newBoot || sector.knob === null || Math.abs(value - sector.knob) >= CONFIG.knobDelta - 1e-8)) {
         sector.moisture = value;
@@ -181,8 +194,8 @@ const RiegoGuard = (() => {
     if (state.active === null) return;
     const sector = state.sectors[state.active];
     if (!sector.valid) closeValve(state, 'Humedad de suelo sin lectura válida.', 'alarm');
-    else if (state.mode === 'auto' && sector.moisture >= CONFIG.upper) {
-      closeValve(state, `Objetivo del ${CONFIG.upper} % alcanzado.`, 'success');
+    else if (state.mode === 'auto' && sector.moisture >= upper(sector)) {
+      closeValve(state, `Objetivo del ${upper(sector)} % alcanzado.`, 'success');
     } else confirmHydraulics(state);
   }
 
@@ -198,8 +211,8 @@ const RiegoGuard = (() => {
     state.minute++;
 
     if (state.active === null) return;
-    if (state.mode === 'auto' && state.sectors[state.active].moisture >= CONFIG.upper) {
-      closeValve(state, `Objetivo del ${CONFIG.upper} % alcanzado.`, 'success');
+    if (state.mode === 'auto' && state.sectors[state.active].moisture >= upper(state.sectors[state.active])) {
+      closeValve(state, `Objetivo del ${upper(state.sectors[state.active])} % alcanzado.`, 'success');
     } else if (state.mode === 'auto' && state.minute - state.openedAt >= CONFIG.maxAutoMinutes) {
       const reason = `Límite de ${CONFIG.maxAutoMinutes} minutos virtuales sin alcanzar la humedad objetivo.`;
       state.lock = { sector: state.sectors[state.active].id, reason, ...readings(state) };
@@ -214,7 +227,7 @@ const RiegoGuard = (() => {
     state.sectors.forEach((sector, index) => {
       const applied = index === state.active ? flow : 0;
       if (sector.valid) {
-        const moisture = sector.moisture - sector.drying / DAY + CONFIG.gain * applied / CONFIG.flow;
+        const moisture = sector.moisture - sector.drying / DAY + (sector.gain ?? CONFIG.gain) * applied / CONFIG.flow;
         sector.moisture = Math.min(100, Math.max(0, moisture));
       }
       sector.liters += applied;
@@ -298,8 +311,10 @@ const RiegoGuard = (() => {
       nextMinutes: state.active === null && !state.lock ? waitMinutes(state) : null,
       sectors: state.sectors.map((sector, index) => ({
         id: sector.id, area: sector.area, moisture: Number(sector.moisture.toFixed(2)),
-        open: index === state.active, valid: sector.valid, below: sector.moisture < CONFIG.lower,
-        above: sector.moisture > CONFIG.upper, liters: sector.liters
+        open: index === state.active, valid: sector.valid, below: sector.moisture < lower(sector),
+        above: sector.moisture > upper(sector), liters: sector.liters,
+        type: sector.type || null, lower: lower(sector), upper: upper(sector), cc: sector.cc, pmp: sector.pmp,
+        coverage: sector.coverage ?? null, sensors: sector.sensors || null
       })),
       events: state.events.slice(0, 20).map((event) => ({
         ...event, time: clock(event.minute), day: Math.floor(event.minute / DAY) + 1,
@@ -321,6 +336,11 @@ const RiegoGuard = (() => {
       const state = create(mode, 0, false);
       if (input) {
         state.sectors.forEach((sector, index) => { sector.moisture = input.soil[index]; });
+        if (input.soilTypes) state.sectors.forEach((sector, index) => {
+          const type = input.soilTypes[index];
+          if (!Object.hasOwn(agro.PROFILES, type)) throw new RangeError('Perfil de suelo inválido en E4');
+          Object.assign(sector, agro.PROFILES[type], { type });
+        });
         state.supply = { flow: input.flow, pressure: input.pressure };
       }
       state.running = true;
@@ -330,8 +350,8 @@ const RiegoGuard = (() => {
       let dailyBand = 0;
       for (let minute = 1; minute <= minutes; minute++) {
         step(state);
-        state.sectors.forEach(({ moisture }, index) => {
-          if (moisture >= CONFIG.lower && moisture <= CONFIG.upper) {
+        state.sectors.forEach((sector, index) => {
+          if (sector.moisture >= lower(sector) && sector.moisture <= upper(sector)) {
             inBand[index]++;
             dailyBand++;
           }
@@ -368,8 +388,11 @@ const RiegoGuard = (() => {
     }
     if (input) {
       rows[0].push('origen', 'captura_utc', 'secuencia_wokwi', 's1_inicial_pct', 's2_inicial_pct', 's3_inicial_pct',
-        's4_inicial_pct', 'caudal_disponible_l_min', 'presion_disponible_bar');
-      for (const row of rows.slice(1)) row.push(input.source, input.captured, input.seq ?? '', ...input.soil, input.flow, input.pressure);
+        's4_inicial_pct', 'caudal_disponible_l_min', 'presion_disponible_bar',
+        'suelo_s1', 'suelo_s2', 'suelo_s3', 'suelo_s4', 'banda_s1', 'banda_s2', 'banda_s3', 'banda_s4');
+      const types = input.soilTypes || Array(4).fill('legado-v2');
+      const bands = types.map(t => Object.hasOwn(agro.PROFILES, t) ? agro.PROFILES[t].lower + '-' + agro.PROFILES[t].upper : '35-45');
+      for (const row of rows.slice(1)) row.push(input.source, input.captured, input.seq ?? '', ...input.soil, input.flow, input.pressure, ...types, ...bands);
     }
     return rows.map((row) => row.join(',')).join('\r\n') + '\r\n';
   }

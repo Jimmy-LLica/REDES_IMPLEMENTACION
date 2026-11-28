@@ -1,0 +1,17 @@
+[logging]
+level="info"
+[postgresql]
+dsn="postgres://riegoguard:$RG_DB_PASSWORD@postgres/chirpstack?sslmode=disable"
+[redis]
+servers=["redis://redis/"]
+[network]
+net_id="000000"
+enabled_regions=["au915_0"]
+[api]
+bind="0.0.0.0:8080"
+secret="$RG_API_SECRET"
+[integration]
+enabled=["mqtt"]
+[integration.mqtt]
+server="tcp://mosquitto:1883/"
+json=true

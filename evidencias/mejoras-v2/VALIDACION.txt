@@ -1,0 +1,25 @@
+RiegoGuard Tacna — comprobaciones de la implementación v2
+Fecha de referencia: 27 de noviembre de 2026 (America/Lima).
+
+VERIFICADO LOCALMENTE
+- 37 pruebas de Node.js aprobadas.
+- Generación de flows.json y arranque real de Node-RED v6.
+- HTTP v3, broker MQTT real aislado, decoder y actualización de cuatro parcelas.
+- Panel sin errores de navegador, 64 sondas, selección de Este en 3D y comparativa E4.
+- Compilación del firmware ESP32 y del chip funcional de multiplexor/ADC a WASM.
+- Compilación de los paquetes modificados de LWN-Simulator con Go.
+- Tres programas embebidos actualizados en .pkt, conservando su topología.
+- Proyecto Power BI abierto: tres páginas y modelo cargado, todavía sin filas de SQL.
+- Validación de metadatos PBIR con los esquemas oficiales de Microsoft.
+- Sintaxis Bash y YAML del despliegue revisadas.
+
+PENDIENTE DE EJECUTAR EN EL VPS / GITHUB
+- Primer despliegue Docker y configuración de secretos SSH.
+- Aprovisionamiento OTAA y recorrido completo LWN -> Gateway Bridge -> ChirpStack -> MQTT.
+- PostgreSQL/TimescaleDB real: la prueba de transacciones, vistas e hypertables está incorporada al job de GitHub Actions.
+- Actualización del reporte Power BI desde el histórico del VPS.
+- Prueba de interrupción y recuperación con Cisco Packet Tracer abierto.
+
+Las capturas y resultado-qa.json usan telemetría sintética en una instancia aislada de Node-RED.
+No acreditan tráfico generado por Cisco, radio de campo ni un VPS ya desplegado.
+Los parámetros agronómicos, cobertura y modelo de RF son supuestos de simulación.

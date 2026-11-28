@@ -1,0 +1,69 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "calibracion-visual-1",
+  "position": {
+    "x": 652,
+    "y": 24,
+    "width": 604,
+    "height": 318,
+    "z": 1,
+    "tabOrder": 1
+  },
+  "visual": {
+    "visualType": "clusteredColumnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "tipo_suelo"
+                }
+              },
+              "queryRef": "Calibracion.tipo_suelo",
+              "nativeQueryRef": "tipo_suelo"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "Calibrada VWC"
+                }
+              },
+              "queryRef": "Calibracion.Calibrada VWC",
+              "nativeQueryRef": "Calibrada VWC"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "Sin calibrar indice"
+                }
+              },
+              "queryRef": "Calibracion.Sin calibrar indice",
+              "nativeQueryRef": "Sin calibrar indice"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

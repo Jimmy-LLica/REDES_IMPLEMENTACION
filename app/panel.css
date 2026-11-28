@@ -217,7 +217,7 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .integration-links a { display: inline-flex; align-items: center; gap: 4px; color: #255e47; font-size: 12px; font-weight: 700; }
 .integration-links svg { width: 14px; height: 14px; }
 .central-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.farm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.farm-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .farm-card .card-heading { align-items: flex-start; }
 .farm-card .protocol-stats { margin: 12px 0; }
 .farm-card .protocol-stats dd { font-size: 13px; }
@@ -281,3 +281,13 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 @media (prefers-reduced-motion: reduce) {
   *, *::after { transition: none !important; }
 }
+/* Matriz de sondas y cobertura geométrica del ensayo v3. */
+.sector-sensors { padding: 0 14px 14px; }
+.sensor-note { font-size: 11px; line-height: 1.5; color: #405a50; margin: 8px 0; }
+.coverage-map { width: 105px; height: 105px; overflow: hidden; border: 1px solid #c7d8ca; border-radius: 6px; }
+.farm-sensor-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 10px; }
+.farm-sensor-sector { display: grid; gap: 5px; font-size: 11px; }
+.farm-sensor-sector span { line-height: 1.5; }
+.farm-card details { margin: 12px 0; font-size: 12px; }
+.farm-card summary { cursor: pointer; color: #245c49; }
+#scene-farm { max-width: 230px; padding: 8px; border: 1px solid #c8d8ce; border-radius: 6px; background: white; }

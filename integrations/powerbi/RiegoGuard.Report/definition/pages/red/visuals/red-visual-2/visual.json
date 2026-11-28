@@ -1,0 +1,55 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "red-visual-2",
+  "position": {
+    "x": 24,
+    "y": 366,
+    "width": 604,
+    "height": 318,
+    "z": 2,
+    "tabOrder": 2
+  },
+  "visual": {
+    "visualType": "clusteredColumnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Red"
+                    }
+                  },
+                  "Property": "sf"
+                }
+              },
+              "queryRef": "Red.sf",
+              "nativeQueryRef": "sf"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Red"
+                    }
+                  },
+                  "Property": "Uplinks"
+                }
+              },
+              "queryRef": "Red.Uplinks",
+              "nativeQueryRef": "Uplinks"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

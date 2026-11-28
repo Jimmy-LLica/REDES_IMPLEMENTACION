@@ -1,0 +1,20 @@
+from pathlib import Path
+
+def replace(file, old, new):
+    p = Path(file)
+    text = p.read_text()
+    if old not in text:
+        raise RuntimeError('La versión de LWN cambió; revisar parche: ' + file)
+    p.write_text(text.replace(old, new, 1))
+
+replace('simulator/components/forwarder/api.go',
+        'for _, up := range f.DevToGw[DevEUI] {\n\t\tup.Push(rxpk)\n\t}',
+        'for key, up := range f.DevToGw[DevEUI] {\n\t\tif result, ok := radio(rxpk, f.Devices[DevEUI], f.Gateways[key]); ok { up.Push(result) }\n\t}')
+replace('simulator/components/device/uplinks.go',
+        '\t\t\tpayload = d.Info.Status.Payload',
+        '\t\t\tpayload = d.riegoPayload(d.Info.Status.Payload)')
+# RG3 necesita 46 bytes; el ensayo local usa AU915 sin límite dwell de 400 ms.
+replace('simulator/components/device/api.go', 'lorawan.DwellTime400ms', 'lorawan.DwellTimeNoLimit')
+replace('simulator/components/device/api.go',
+        'd.Info.Configuration.Channels = d.Info.Configuration.Region.GetChannels()',
+        'd.Info.Configuration.Channels = d.Info.Configuration.Region.GetChannels()\n\tfor i := range d.Info.Configuration.Channels { if i > 7 { d.Info.Configuration.Channels[i].Active = false; d.Info.Configuration.Channels[i].EnableUplink = false } }')

@@ -3,66 +3,812 @@
   "author": "RiegoGuard Tacna",
   "editor": "wokwi",
   "parts": [
-    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 24, "left": 20, "attrs": {} },
-    { "type": "wokwi-potentiometer", "id": "flow", "top": -122, "left": -135, "attrs": { "value": "1023" } },
-    { "type": "wokwi-potentiometer", "id": "pressure", "top": -20, "left": -135, "attrs": { "value": "1023" } },
-    { "type": "wokwi-potentiometer", "id": "soil1", "top": 122, "left": -275, "attrs": { "value": "348" } },
-    { "type": "wokwi-potentiometer", "id": "soil2", "top": 212, "left": -275, "attrs": { "value": "389" } },
-    { "type": "wokwi-potentiometer", "id": "soil3", "top": 302, "left": -275, "attrs": { "value": "373" } },
-    { "type": "wokwi-potentiometer", "id": "soil4", "top": 392, "left": -275, "attrs": { "value": "419" } },
-    { "type": "wokwi-dht22", "id": "air", "top": 270, "left": 170, "attrs": { "temperature": "24", "humidity": "55" } },
-    { "type": "wokwi-resistor", "id": "pullup", "top": 300, "left": 265, "attrs": { "value": "10000" } },
-    { "type": "wokwi-led", "id": "s1", "top": -64, "left": 270, "attrs": { "color": "blue", "label": "S1" } },
-    { "type": "wokwi-led", "id": "s2", "top": -16, "left": 270, "attrs": { "color": "blue", "label": "S2" } },
-    { "type": "wokwi-led", "id": "s3", "top": 32, "left": 270, "attrs": { "color": "blue", "label": "S3" } },
-    { "type": "wokwi-led", "id": "s4", "top": 80, "left": 270, "attrs": { "color": "blue", "label": "S4" } },
-    { "type": "wokwi-led", "id": "link", "top": 137, "left": 270, "attrs": { "color": "green", "label": "Node-RED" } },
-    { "type": "wokwi-resistor", "id": "r1", "top": -38, "left": 172, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r2", "top": 10, "left": 172, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r3", "top": 58, "left": 172, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r4", "top": 106, "left": 172, "attrs": { "value": "220" } },
-    { "type": "wokwi-resistor", "id": "r5", "top": 163, "left": 172, "attrs": { "value": "220" } }
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 24,
+      "left": 20,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "flow",
+      "top": -122,
+      "left": -135,
+      "attrs": {
+        "value": "1023"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "pressure",
+      "top": -20,
+      "left": -135,
+      "attrs": {
+        "value": "1023"
+      }
+    },
+    {
+      "type": "wokwi-dht22",
+      "id": "air",
+      "top": 270,
+      "left": 170,
+      "attrs": {
+        "temperature": "24",
+        "humidity": "55"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "pullup",
+      "top": 300,
+      "left": 265,
+      "attrs": {
+        "value": "10000"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "s1",
+      "top": -64,
+      "left": 270,
+      "attrs": {
+        "color": "blue",
+        "label": "S1"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "s2",
+      "top": -16,
+      "left": 270,
+      "attrs": {
+        "color": "blue",
+        "label": "S2"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "s3",
+      "top": 32,
+      "left": 270,
+      "attrs": {
+        "color": "blue",
+        "label": "S3"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "s4",
+      "top": 80,
+      "left": 270,
+      "attrs": {
+        "color": "blue",
+        "label": "S4"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "link",
+      "top": 137,
+      "left": 270,
+      "attrs": {
+        "color": "green",
+        "label": "Node-RED"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": -38,
+      "left": 172,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r2",
+      "top": 10,
+      "left": 172,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r3",
+      "top": 58,
+      "left": 172,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r4",
+      "top": 106,
+      "left": 172,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r5",
+      "top": 163,
+      "left": 172,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "chip-frontend",
+      "id": "frontend",
+      "top": 65,
+      "left": -200,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil1",
+      "top": -300,
+      "left": -620,
+      "attrs": {
+        "value": "462",
+        "label": "S1-H1"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil2",
+      "top": -300,
+      "left": -485,
+      "attrs": {
+        "value": "462",
+        "label": "S1-H2"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil3",
+      "top": -220,
+      "left": -620,
+      "attrs": {
+        "value": "462",
+        "label": "S1-H3"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil4",
+      "top": -220,
+      "left": -485,
+      "attrs": {
+        "value": "462",
+        "label": "S1-H4"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil5",
+      "top": -110,
+      "left": -620,
+      "attrs": {
+        "value": "447",
+        "label": "S2-H1"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil6",
+      "top": -110,
+      "left": -485,
+      "attrs": {
+        "value": "447",
+        "label": "S2-H2"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil7",
+      "top": -30,
+      "left": -620,
+      "attrs": {
+        "value": "447",
+        "label": "S2-H3"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil8",
+      "top": -30,
+      "left": -485,
+      "attrs": {
+        "value": "447",
+        "label": "S2-H4"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil9",
+      "top": 80,
+      "left": -620,
+      "attrs": {
+        "value": "425",
+        "label": "S3-H1"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil10",
+      "top": 80,
+      "left": -485,
+      "attrs": {
+        "value": "425",
+        "label": "S3-H2"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil11",
+      "top": 160,
+      "left": -620,
+      "attrs": {
+        "value": "425",
+        "label": "S3-H3"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil12",
+      "top": 160,
+      "left": -485,
+      "attrs": {
+        "value": "425",
+        "label": "S3-H4"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil13",
+      "top": 270,
+      "left": -620,
+      "attrs": {
+        "value": "419",
+        "label": "S4-H1"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil14",
+      "top": 270,
+      "left": -485,
+      "attrs": {
+        "value": "419",
+        "label": "S4-H2"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil15",
+      "top": 350,
+      "left": -620,
+      "attrs": {
+        "value": "419",
+        "label": "S4-H3"
+      }
+    },
+    {
+      "type": "wokwi-potentiometer",
+      "id": "soil16",
+      "top": 350,
+      "left": -485,
+      "attrs": {
+        "value": "419",
+        "label": "S4-H4"
+      }
+    }
   ],
   "connections": [
-    ["flow:SIG", "esp:34", "orange", []],
-    ["flow:VCC", "esp:3V3", "red", []],
-    ["flow:GND", "esp:GND.1", "black", []],
-    ["pressure:SIG", "esp:35", "purple", []],
-    ["pressure:VCC", "esp:3V3", "red", []],
-    ["pressure:GND", "esp:GND.1", "black", []],
-    ["soil1:SIG", "esp:32", "green", []],
-    ["soil2:SIG", "esp:33", "blue", []],
-    ["soil3:SIG", "esp:VP", "orange", []],
-    ["soil4:SIG", "esp:VN", "purple", []],
-    ["soil1:VCC", "esp:3V3", "red", []],
-    ["soil2:VCC", "esp:3V3", "red", []],
-    ["soil3:VCC", "esp:3V3", "red", []],
-    ["soil4:VCC", "esp:3V3", "red", []],
-    ["soil1:GND", "esp:GND.1", "black", []],
-    ["soil2:GND", "esp:GND.1", "black", []],
-    ["soil3:GND", "esp:GND.1", "black", []],
-    ["soil4:GND", "esp:GND.1", "black", []],
-    ["air:VCC", "esp:3V3", "red", []],
-    ["air:SDA", "esp:21", "green", []],
-    ["air:GND", "esp:GND.2", "black", []],
-    ["esp:22", "esp:GND.2", "black", []],
-    ["pullup:1", "air:SDA", "green", []],
-    ["pullup:2", "air:VCC", "red", []],
-    ["esp:16", "r1:1", "blue", []],
-    ["r1:2", "s1:A", "blue", []],
-    ["esp:17", "r2:1", "blue", []],
-    ["r2:2", "s2:A", "blue", []],
-    ["esp:18", "r3:1", "blue", []],
-    ["r3:2", "s3:A", "blue", []],
-    ["esp:19", "r4:1", "blue", []],
-    ["r4:2", "s4:A", "blue", []],
-    ["esp:23", "r5:1", "green", []],
-    ["r5:2", "link:A", "green", []],
-    ["s1:C", "esp:GND.2", "black", []],
-    ["s2:C", "esp:GND.2", "black", []],
-    ["s3:C", "esp:GND.2", "black", []],
-    ["s4:C", "esp:GND.2", "black", []],
-    ["link:C", "esp:GND.2", "black", []]
+    [
+      "flow:SIG",
+      "esp:34",
+      "orange",
+      []
+    ],
+    [
+      "flow:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "flow:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "pressure:SIG",
+      "esp:35",
+      "purple",
+      []
+    ],
+    [
+      "pressure:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "pressure:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "air:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "air:SDA",
+      "esp:21",
+      "green",
+      []
+    ],
+    [
+      "air:GND",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "esp:22",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "pullup:1",
+      "air:SDA",
+      "green",
+      []
+    ],
+    [
+      "pullup:2",
+      "air:VCC",
+      "red",
+      []
+    ],
+    [
+      "esp:16",
+      "r1:1",
+      "blue",
+      []
+    ],
+    [
+      "r1:2",
+      "s1:A",
+      "blue",
+      []
+    ],
+    [
+      "esp:17",
+      "r2:1",
+      "blue",
+      []
+    ],
+    [
+      "r2:2",
+      "s2:A",
+      "blue",
+      []
+    ],
+    [
+      "esp:18",
+      "r3:1",
+      "blue",
+      []
+    ],
+    [
+      "r3:2",
+      "s3:A",
+      "blue",
+      []
+    ],
+    [
+      "esp:19",
+      "r4:1",
+      "blue",
+      []
+    ],
+    [
+      "r4:2",
+      "s4:A",
+      "blue",
+      []
+    ],
+    [
+      "esp:23",
+      "r5:1",
+      "green",
+      []
+    ],
+    [
+      "r5:2",
+      "link:A",
+      "green",
+      []
+    ],
+    [
+      "s1:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "s2:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "s3:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "s4:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "link:C",
+      "esp:GND.2",
+      "black",
+      []
+    ],
+    [
+      "soil1:SIG",
+      "frontend:C0",
+      "green",
+      []
+    ],
+    [
+      "soil1:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil1:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil2:SIG",
+      "frontend:C1",
+      "green",
+      []
+    ],
+    [
+      "soil2:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil2:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil3:SIG",
+      "frontend:C2",
+      "green",
+      []
+    ],
+    [
+      "soil3:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil3:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil4:SIG",
+      "frontend:C3",
+      "green",
+      []
+    ],
+    [
+      "soil4:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil4:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil5:SIG",
+      "frontend:C4",
+      "green",
+      []
+    ],
+    [
+      "soil5:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil5:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil6:SIG",
+      "frontend:C5",
+      "green",
+      []
+    ],
+    [
+      "soil6:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil6:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil7:SIG",
+      "frontend:C6",
+      "green",
+      []
+    ],
+    [
+      "soil7:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil7:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil8:SIG",
+      "frontend:C7",
+      "green",
+      []
+    ],
+    [
+      "soil8:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil8:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil9:SIG",
+      "frontend:C8",
+      "green",
+      []
+    ],
+    [
+      "soil9:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil9:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil10:SIG",
+      "frontend:C9",
+      "green",
+      []
+    ],
+    [
+      "soil10:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil10:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil11:SIG",
+      "frontend:C10",
+      "green",
+      []
+    ],
+    [
+      "soil11:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil11:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil12:SIG",
+      "frontend:C11",
+      "green",
+      []
+    ],
+    [
+      "soil12:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil12:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil13:SIG",
+      "frontend:C12",
+      "green",
+      []
+    ],
+    [
+      "soil13:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil13:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil14:SIG",
+      "frontend:C13",
+      "green",
+      []
+    ],
+    [
+      "soil14:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil14:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil15:SIG",
+      "frontend:C14",
+      "green",
+      []
+    ],
+    [
+      "soil15:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil15:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "soil16:SIG",
+      "frontend:C15",
+      "green",
+      []
+    ],
+    [
+      "soil16:VCC",
+      "esp:3V3",
+      "red",
+      []
+    ],
+    [
+      "soil16:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ],
+    [
+      "frontend:S0",
+      "esp:12",
+      "blue",
+      []
+    ],
+    [
+      "frontend:S1",
+      "esp:13",
+      "blue",
+      []
+    ],
+    [
+      "frontend:S2",
+      "esp:14",
+      "blue",
+      []
+    ],
+    [
+      "frontend:S3",
+      "esp:27",
+      "blue",
+      []
+    ],
+    [
+      "frontend:SDA",
+      "esp:25",
+      "blue",
+      []
+    ],
+    [
+      "frontend:SCL",
+      "esp:26",
+      "blue",
+      []
+    ],
+    [
+      "frontend:VCC",
+      "esp:3V3",
+      "blue",
+      []
+    ],
+    [
+      "frontend:GND",
+      "esp:GND.1",
+      "black",
+      []
+    ]
   ],
   "dependencies": {}
 }

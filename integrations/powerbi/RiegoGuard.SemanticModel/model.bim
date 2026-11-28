@@ -1,0 +1,579 @@
+{
+  "name": "RiegoGuard",
+  "compatibilityLevel": 1600,
+  "model": {
+    "culture": "es-PE",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "tables": [
+      {
+        "name": "Parcelas",
+        "columns": [
+          {
+            "name": "farm_id",
+            "dataType": "string",
+            "sourceColumn": "farm_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "nombre",
+            "dataType": "string",
+            "sourceColumn": "nombre",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "lat",
+            "dataType": "double",
+            "sourceColumn": "lat",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "lon",
+            "dataType": "double",
+            "sourceColumn": "lon",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "distancia_gw_m",
+            "dataType": "double",
+            "sourceColumn": "distancia_gw_m",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "fuente",
+            "dataType": "string",
+            "sourceColumn": "fuente",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [],
+        "partitions": [
+          {
+            "name": "Parcelas",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "  Origen = PostgreSQL.Database(\"localhost:5433\", \"riegoguard\", [CreateNavigationProperties=false]),",
+                "  Datos = Origen{[Schema=\"public\",Item=\"dim_parcelas\"]}[Data]",
+                "in",
+                "  Datos"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Operacion",
+        "columns": [
+          {
+            "name": "ts",
+            "dataType": "dateTime",
+            "sourceColumn": "ts",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "farm_id",
+            "dataType": "string",
+            "sourceColumn": "farm_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "nombre",
+            "dataType": "string",
+            "sourceColumn": "nombre",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "sector_activo",
+            "dataType": "string",
+            "sourceColumn": "sector_activo",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "tipo_suelo",
+            "dataType": "string",
+            "sourceColumn": "tipo_suelo",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "valvula",
+            "dataType": "int64",
+            "sourceColumn": "valvula",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "caudal_l_min",
+            "dataType": "double",
+            "sourceColumn": "caudal_l_min",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "presion_bar",
+            "dataType": "double",
+            "sourceColumn": "presion_bar",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "litros_intervalo",
+            "dataType": "double",
+            "sourceColumn": "litros_intervalo",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "temp_aire",
+            "dataType": "double",
+            "sourceColumn": "temp_aire",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "humedad_aire",
+            "dataType": "double",
+            "sourceColumn": "humedad_aire",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "fecha_lima",
+            "dataType": "dateTime",
+            "sourceColumn": "fecha_lima",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "fuente",
+            "dataType": "string",
+            "sourceColumn": "fuente",
+            "summarizeBy": "none"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Litros",
+            "expression": "SUM(Operacion[litros_intervalo])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Litros por m2 dia observado",
+            "expression": "DIVIDE([Litros],400 * DISTINCTCOUNT(Operacion[farm_id]) * DISTINCTCOUNT(Operacion[fecha_lima]))",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Litros por m2 suelo dia observado",
+            "expression": "DIVIDE([Litros],100 * DISTINCTCOUNT(Operacion[farm_id]) * DISTINCTCOUNT(Operacion[fecha_lima]))",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Caudal promedio",
+            "expression": "AVERAGE(Operacion[caudal_l_min])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Temperatura promedio",
+            "expression": "AVERAGE(Operacion[temp_aire])",
+            "formatString": "#,0.00"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Operacion",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "  Origen = PostgreSQL.Database(\"localhost:5433\", \"riegoguard\", [CreateNavigationProperties=false]),",
+                "  Datos = Origen{[Schema=\"public\",Item=\"bi_operacion\"]}[Data]",
+                "in",
+                "  Datos"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Calibracion",
+        "columns": [
+          {
+            "name": "ts",
+            "dataType": "dateTime",
+            "sourceColumn": "ts",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "farm_id",
+            "dataType": "string",
+            "sourceColumn": "farm_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "nombre",
+            "dataType": "string",
+            "sourceColumn": "nombre",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "sector_id",
+            "dataType": "string",
+            "sourceColumn": "sector_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "sensor_id",
+            "dataType": "string",
+            "sourceColumn": "sensor_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "tipo_suelo",
+            "dataType": "string",
+            "sourceColumn": "tipo_suelo",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "raw_adc",
+            "dataType": "int64",
+            "sourceColumn": "raw_adc",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "humedad_sin_calibrar",
+            "dataType": "double",
+            "sourceColumn": "humedad_sin_calibrar",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "humedad_calibrada",
+            "dataType": "double",
+            "sourceColumn": "humedad_calibrada",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "diferencia_calibracion",
+            "dataType": "double",
+            "sourceColumn": "diferencia_calibracion",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "temp_aire",
+            "dataType": "double",
+            "sourceColumn": "temp_aire",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "estado_sensor",
+            "dataType": "string",
+            "sourceColumn": "estado_sensor",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "cc_pct",
+            "dataType": "double",
+            "sourceColumn": "cc_pct",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "pmp_pct",
+            "dataType": "double",
+            "sourceColumn": "pmp_pct",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "umbral_min",
+            "dataType": "double",
+            "sourceColumn": "umbral_min",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "umbral_max",
+            "dataType": "double",
+            "sourceColumn": "umbral_max",
+            "summarizeBy": "sum"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Calibrada VWC",
+            "expression": "AVERAGE(Calibracion[humedad_calibrada])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Sin calibrar indice",
+            "expression": "AVERAGE(Calibracion[humedad_sin_calibrar])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Diferencia de escala",
+            "expression": "AVERAGE(Calibracion[diferencia_calibracion])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Muestras averiadas",
+            "expression": "CALCULATE(COUNTROWS(Calibracion),Calibracion[estado_sensor]=\"averiado\")",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Cobertura muestral operativa",
+            "expression": "DIVIDE(CALCULATE(COUNTROWS(Calibracion),Calibracion[estado_sensor]=\"ok\"),CALCULATE(COUNTROWS(Calibracion),Calibracion[estado_sensor] IN {\"ok\",\"averiado\"}))",
+            "formatString": "0.0%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Calibracion",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "  Origen = PostgreSQL.Database(\"localhost:5433\", \"riegoguard\", [CreateNavigationProperties=false]),",
+                "  Datos = Origen{[Schema=\"public\",Item=\"bi_calibracion\"]}[Data]",
+                "in",
+                "  Datos"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Red",
+        "columns": [
+          {
+            "name": "ts",
+            "dataType": "dateTime",
+            "sourceColumn": "ts",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "farm_id",
+            "dataType": "string",
+            "sourceColumn": "farm_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "nombre",
+            "dataType": "string",
+            "sourceColumn": "nombre",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "dev_eui",
+            "dataType": "string",
+            "sourceColumn": "dev_eui",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "gateway_id",
+            "dataType": "string",
+            "sourceColumn": "gateway_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "distancia_gw_m",
+            "dataType": "double",
+            "sourceColumn": "distancia_gw_m",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "frecuencia_mhz",
+            "dataType": "double",
+            "sourceColumn": "frecuencia_mhz",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "sf",
+            "dataType": "int64",
+            "sourceColumn": "sf",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "rssi_dbm",
+            "dataType": "double",
+            "sourceColumn": "rssi_dbm",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "snr_db",
+            "dataType": "double",
+            "sourceColumn": "snr_db",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "toa_ms",
+            "dataType": "double",
+            "sourceColumn": "toa_ms",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "fcnt",
+            "dataType": "int64",
+            "sourceColumn": "fcnt",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "perdidos_estimados",
+            "dataType": "int64",
+            "sourceColumn": "perdidos_estimados",
+            "summarizeBy": "sum"
+          },
+          {
+            "name": "latencia_ms",
+            "dataType": "double",
+            "sourceColumn": "latencia_ms",
+            "summarizeBy": "sum"
+          }
+        ],
+        "measures": [
+          {
+            "name": "RSSI simulado",
+            "expression": "AVERAGE(Red[rssi_dbm])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "SNR simulado",
+            "expression": "AVERAGE(Red[snr_db])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "ToA calculado ms",
+            "expression": "AVERAGE(Red[toa_ms])",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Uplinks",
+            "expression": "COUNTROWS(Red)",
+            "formatString": "#,0.00"
+          },
+          {
+            "name": "Entrega estimada FCnt",
+            "expression": "DIVIDE(COUNTROWS(Red),COUNTROWS(Red)+SUM(Red[perdidos_estimados]))",
+            "formatString": "0.0%"
+          },
+          {
+            "name": "Latencia promedio ms",
+            "expression": "AVERAGE(Red[latencia_ms])",
+            "formatString": "#,0.00"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Red",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "  Origen = PostgreSQL.Database(\"localhost:5433\", \"riegoguard\", [CreateNavigationProperties=false]),",
+                "  Datos = Origen{[Schema=\"public\",Item=\"bi_red\"]}[Data]",
+                "in",
+                "  Datos"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Banda",
+        "columns": [
+          {
+            "name": "ts",
+            "dataType": "dateTime",
+            "sourceColumn": "ts",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "farm_id",
+            "dataType": "string",
+            "sourceColumn": "farm_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "sector_id",
+            "dataType": "string",
+            "sourceColumn": "sector_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "sensor_id",
+            "dataType": "string",
+            "sourceColumn": "sensor_id",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "tipo_suelo",
+            "dataType": "string",
+            "sourceColumn": "tipo_suelo",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "en_banda",
+            "dataType": "boolean",
+            "sourceColumn": "en_banda",
+            "summarizeBy": "none"
+          },
+          {
+            "name": "segundos_validos",
+            "dataType": "double",
+            "sourceColumn": "segundos_validos",
+            "summarizeBy": "sum"
+          }
+        ],
+        "measures": [
+          {
+            "name": "Tiempo observado en banda",
+            "expression": "DIVIDE(CALCULATE(SUM(Banda[segundos_validos]),Banda[en_banda]=TRUE()),SUM(Banda[segundos_validos]))",
+            "formatString": "0.0%"
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Banda",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "  Origen = PostgreSQL.Database(\"localhost:5433\", \"riegoguard\", [CreateNavigationProperties=false]),",
+                "  Datos = Origen{[Schema=\"public\",Item=\"bi_tiempo_banda\"]}[Data]",
+                "in",
+                "  Datos"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "name": "Operacion-Parcela",
+        "fromTable": "Operacion",
+        "fromColumn": "farm_id",
+        "toTable": "Parcelas",
+        "toColumn": "farm_id",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "Calibracion-Parcela",
+        "fromTable": "Calibracion",
+        "fromColumn": "farm_id",
+        "toTable": "Parcelas",
+        "toColumn": "farm_id",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "Red-Parcela",
+        "fromTable": "Red",
+        "fromColumn": "farm_id",
+        "toTable": "Parcelas",
+        "toColumn": "farm_id",
+        "crossFilteringBehavior": "oneDirection"
+      },
+      {
+        "name": "Banda-Parcela",
+        "fromTable": "Banda",
+        "fromColumn": "farm_id",
+        "toTable": "Parcelas",
+        "toColumn": "farm_id",
+        "crossFilteringBehavior": "oneDirection"
+      }
+    ]
+  }
+}

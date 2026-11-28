@@ -85,7 +85,7 @@
               <span class="legend"><i></i> Regando</span>
             </div>
             <div class="parcel" id="parcel"></div>
-            <div class="parcel-foot"><svg><use href="#i-info"/></svg><span>Banda objetivo <b>35–45 %</b> · Máximo <b>1 válvula abierta</b></span></div>
+            <div class="parcel-foot"><svg><use href="#i-info"/></svg><span>Banda objetivo <b id="soil-band-label">35–45 %</b> · Máximo <b>1 válvula abierta</b></span></div>
           </section>
 
           <section class="card control-card" aria-labelledby="control-title">
@@ -120,6 +120,7 @@
       <section id="parcel3d" aria-labelledby="parcel3d-title" hidden>
         <div class="page-heading">
           <div><h1 id="parcel3d-title">Parcela 3D</h1><p>Recorre la parcela y sigue el agua hasta el sector activo.</p></div>
+          <label>Parcela <select id="scene-farm"><option value="tacna-centro">Tacna Centro · Wokwi</option><option value="tacna-norte">Tacna Norte</option><option value="tacna-sur">Tacna Sur</option><option value="tacna-este">Tacna Este</option></select></label>
           <span class="clock"><svg><use href="#i-clock"/></svg><span id="clock3d">Día 1 · 06:00</span></span>
         </div>
         <div class="scene-layout">
@@ -187,11 +188,12 @@
           <button class="button outline" id="central-download"><svg><use href="#i-download"/></svg> Descargar CSV</button>
         </div>
         <div class="metrics central-summary">
-          <article class="metric"><span class="metric-icon green"><svg><use href="#i-wifi"/></svg></span><span>Parcelas con datos vigentes</span><strong id="central-online">0 / 3</strong></article>
+          <article class="metric"><span class="metric-icon green"><svg><use href="#i-wifi"/></svg></span><span>Parcelas con datos vigentes</span><strong id="central-online">0 / 4</strong></article>
           <article class="metric"><span class="metric-icon lavender"><svg><use href="#i-activity"/></svg></span><span>Muestras válidas de suelo</span><strong id="central-samples">0</strong></article>
           <article class="metric"><span class="metric-icon blue"><svg><use href="#i-water"/></svg></span><span>Volumen estimado</span><strong><b id="central-volume">0,0</b> <small>L</small></strong></article>
         </div>
         <div class="farm-grid" id="farm-grid"></div>
+        <div class="card method"><div><h2>Histórico SQL</h2><p id="storage-status">Esperando el estado de la base de datos.</p></div></div>
         <div class="card method"><svg><use href="#i-wifi"/></svg><div><h2>Enlace de Packet Tracer</h2><p id="packet-status">Esperando el diagnóstico de la pasarela.</p></div></div>
         <p class="central-note" id="central-note">Abre el panel desde Node-RED para recibir muestras de Wokwi y Packet Tracer.</p>
       </section>
@@ -204,7 +206,7 @@
         <div class="card method"><svg><use href="#i-info"/></svg><div><h2>Condiciones del ensayo</h2><p id="e4-input" role="status">Esperando una captura de la sesión.</p><p>Ambas estrategias comparten el suelo, caudal y presión capturados, el mismo secado y un paso de 1 minuto. El horario fijo asigna 12 minutos diarios a cada sector, desde las 06:00. E4 proyecta siete días virtuales.</p><button class="button outline" id="e4-run">Capturar datos y ejecutar E4</button></div></div>
         <div class="experiment-grid" id="summary"></div>
         <section class="card daily-card" id="e4-daily" aria-labelledby="daily-title" hidden>
-          <div class="card-heading"><div><h2 id="daily-title">Resultados por día</h2><p>Consumo por superficie y proporción de tiempo dentro de 35–45 %.</p></div></div>
+          <div class="card-heading"><div><h2 id="daily-title">Resultados por día</h2><p>Consumo por superficie y tiempo dentro de la banda de cada sector capturada para el ensayo.</p></div></div>
           <div class="table-scroll"><table>
             <thead><tr><th rowspan="2" scope="col">Día</th><th scope="colgroup" colspan="2">Automatizado</th><th scope="colgroup" colspan="2">Horario fijo</th></tr>
               <tr><th scope="col">L/m²/día</th><th scope="col">En banda</th><th scope="col">L/m²/día</th><th scope="col">En banda</th></tr></thead>
@@ -214,6 +216,7 @@
       </section>
     </main>
   </div>
+  <script src="app/agronomia.js"></script>
   <script src="app/simulador.js"></script>
   <script src="app/telemetria.js"></script>
   <script src="app/parcela3d.js"></script>

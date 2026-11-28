@@ -7,7 +7,9 @@ const root = path.join(__dirname, '..');
 const port = Number(process.env.PORT || 1880);
 const base = `http://127.0.0.1:${port}`;
 const panel = base + '/riegoguard/panel?view=parcel3d';
-const version = 5;
+const version = 6;
+process.env.RG_MQTT_HOST ||= '127.0.0.1';
+process.env.RG_MQTT_PORT ||= '1883';
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function health() {

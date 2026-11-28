@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include <Wire.h>
 #include <DHTesp.h>
 #include <cstdio>
 #include <cmath>
@@ -11,6 +12,7 @@ constexpr char endpoint[] = "http://host.wokwi.internal:1880/riegoguard/esp32";
 constexpr char farm[] = "tacna-centro";
 constexpr uint8_t valves[] = {16, 17, 18, 19};
 constexpr uint8_t soilPins[] = {32, 33, 36, 39};
+constexpr uint8_t muxPins[] = {12, 13, 14, 27};
 constexpr uint8_t flowPin = 34;
 constexpr uint8_t pressurePin = 35;
 constexpr uint8_t airPin = 21;
@@ -31,6 +33,29 @@ float temperature = NAN;
 float humidity = NAN;
 DHTesp dht;
 bool linked = false;
+// Parámetros de ensayo ADC: desvío estándar, deriva por °C y sesgo independiente por sonda.
+constexpr float noiseAdc = 3.0f;
+constexpr float thermalDriftAdc = 1.5f;
+constexpr float sensorOffsetAdc[16] = {0};
+
+int readSoil(uint8_t channel) {
+  for (uint8_t bit = 0; bit < 4; bit++) digitalWrite(muxPins[bit], (channel >> bit) & 1);
+  delayMicroseconds(50);
+  Wire.beginTransmission(0x48);
+  Wire.write(1); Wire.write(0xC3); Wire.write(0xE3);
+  if (Wire.endTransmission() != 0) return -1;
+  delay(2);
+  Wire.beginTransmission(0x48); Wire.write(0);
+  if (Wire.endTransmission() != 0 || Wire.requestFrom(0x48, 2) != 2) return -1;
+  const int16_t value = (Wire.read() << 8) | Wire.read();
+  const int raw = constrain(lroundf(value * (4.096f / 32768.0f) * (4095.0f / 3.3f)), 0, 4095);
+  if (raw <= 0 || raw >= 4095) return raw;
+  const float u = (esp_random() + 1.0) / 4294967297.0;
+  const float v = (esp_random() + 1.0) / 4294967297.0;
+  const float noise = sqrtf(-2 * logf(u)) * cosf(2 * PI * v) * noiseAdc;
+  const float drift = ((std::isfinite(temperature) ? temperature : 25) - 25) * thermalDriftAdc;
+  return constrain(lroundf(raw + noise + drift + sensorOffsetAdc[channel]), 1, 4094);
+}
 
 void setValve(int valve) {
   for (uint8_t i = 0; i < 4; i++) digitalWrite(valves[i], LOW);
@@ -55,26 +80,31 @@ void exchange() {
   const float flow = analogRead(flowPin) * (12.0f / 4095.0f);
   const float pressure = analogRead(pressurePin) * (1.8f / 4095.0f);
   const bool layoutPresent = digitalRead(layoutPin) == LOW;
-  char soil[4][16] = {"null", "null", "null", "null"};
+  char soil[4][16] = {"v3", "v3", "v3", "v3"};
+  char raw[180] = "";
+  size_t used = 0;
   if (layoutPresent) {
-    for (uint8_t i = 0; i < 4; i++) {
-      snprintf(soil[i], sizeof(soil[i]), "%.1f", analogRead(soilPins[i]) * (100.0f / 4095.0f));
+    for (uint8_t i = 0; i < 16; i++) {
+      const int adc = readSoil(i);
+      if (adc < 0) used += snprintf(raw + used, sizeof(raw) - used, "%snull", i ? "," : "");
+      else used += snprintf(raw + used, sizeof(raw) - used, "%s%d", i ? "," : "", adc);
     }
   } else if (sequence % 10 == 0) {
     Serial.println("Circuito de suelo ausente. Reinicia Wokwi con el diagram.json actualizado.");
   }
+  if (!layoutPresent) snprintf(raw, sizeof(raw), "null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null");
   const uint32_t now = millis();
   const unsigned long long sampled = epochBase ? epochBase + uint32_t(now - clockBase) : 0;
   char temp[16] = "null";
   char rh[16] = "null";
   if (layoutPresent && std::isfinite(temperature)) snprintf(temp, sizeof(temp), "%.1f", temperature);
   if (layoutPresent && std::isfinite(humidity)) snprintf(rh, sizeof(rh), "%.1f", humidity);
-  char payload[400];
+  char payload[750];
   snprintf(payload, sizeof(payload),
-           "{\"v\":2,\"farm\":\"%s\",\"boot\":\"esp-%08lx-%llu\",\"seq\":%lu,\"sampledAt\":%llu,\"valve\":%d,"
-           "\"flow\":%.2f,\"pressure\":%.2f,\"soil\":[%s,%s,%s,%s],\"air\":{\"temperature\":%s,\"humidity\":%s}}",
+           "{\"v\":3,\"farm\":\"%s\",\"boot\":\"esp-%08lx-%llu\",\"seq\":%lu,\"sampledAt\":%llu,\"valve\":%d,"
+           "\"flow\":%.2f,\"pressure\":%.2f,\"raw\":[%s],\"air\":{\"temperature\":%s,\"humidity\":%s}}",
            farm, static_cast<unsigned long>(sessionId), bootEpoch, static_cast<unsigned long>(++sequence), sampled,
-           confirmedValve(), flow, pressure, soil[0], soil[1], soil[2], soil[3], temp, rh);
+           confirmedValve(), flow, pressure, raw, temp, rh);
 
   WiFiClient client;
   HTTPClient request;
@@ -117,6 +147,9 @@ void setup() {
   pinMode(linkPin, OUTPUT);
   disconnectOutputs();
   analogReadResolution(12);
+  Wire.begin(25, 26);
+  Wire.setTimeOut(20);
+  for (const auto pin : muxPins) pinMode(pin, OUTPUT);
   sessionId = esp_random();
   dht.setup(airPin, DHTesp::DHT22);
   WiFi.mode(WIFI_STA);

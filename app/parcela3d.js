@@ -180,6 +180,30 @@ const Parcela3D = (() => {
       });
       paint(beds);
       paint(furrows);
+      PLOTS.forEach(({ x, z }, i) => {
+        const sensors = current.sectors[i].sensors;
+        if (!sensors) return;
+        ctx.save();
+        ctx.beginPath();
+        [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b],j) => {
+          const p = project([x+a*BED_WIDTH/2,.315,z+b*BED_LENGTH/2]);
+          if (j) ctx.lineTo(...p); else ctx.moveTo(...p);
+        });
+        ctx.closePath(); ctx.clip();
+        sensors.forEach(s => {
+          const px = x + (s.x / 10 - .5) * BED_WIDTH;
+          const pz = z + (s.y / 10 - .5) * BED_LENGTH;
+          const points = Array.from({length: 40},(_,j) => {
+            const a = j * Math.PI / 20;
+            return project([px + Math.cos(a)*3.54*BED_WIDTH/10,.32,pz + Math.sin(a)*3.54*BED_LENGTH/10]);
+          });
+          polygon(points, s.valid ? '#32bdad30' : '#f86b4c40');
+          ctx.strokeStyle = s.valid ? '#8bf3d5' : '#ff9b6b'; ctx.lineWidth = 1; ctx.stroke();
+          const point = project([px,.34,pz]);
+          ctx.beginPath(); ctx.arc(...point,3,0,Math.PI*2);ctx.fillStyle = s.valid ? '#d9fff0' : '#f76b48';ctx.fill();
+        });
+        ctx.restore();
+      });
       const scene = [...crops, ...fixtures];
       pipes(scene, current.flow > 0 ? current.active : null);
       paint(scene);
@@ -316,7 +340,7 @@ const Parcela3D = (() => {
       visibility(value) { visible = value; queue(); },
       setState(data) {
         current = data;
-        const signature = [data.active, data.flow, data.pressure,
+        const signature = [data.active, data.flow, data.pressure, JSON.stringify(data.sectors.map(s=>s.sensors?.map(p=>p.valid))),
           ...data.sectors.map((sector) => sector.valid ? sector.moisture.toFixed(data.measured ? 2 : 1) : '—')].join('/');
         if (signature !== lastSignature) {
           lastSignature = signature;

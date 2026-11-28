@@ -1,3 +1,7 @@
 [wokwi]
 version = 1
 firmware = 'firmware/riegoguard-esp32.bin'
+
+[[chip]]
+name = 'frontend'
+binary = 'frontend.chip.wasm'

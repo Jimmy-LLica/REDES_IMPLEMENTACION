@@ -1,0 +1,93 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "operacion-visual-3",
+  "position": {
+    "x": 652,
+    "y": 366,
+    "width": 604,
+    "height": 318,
+    "z": 3,
+    "tabOrder": 3
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Parcelas"
+                    }
+                  },
+                  "Property": "nombre"
+                }
+              },
+              "queryRef": "Parcelas.nombre",
+              "nativeQueryRef": "nombre"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Operacion"
+                    }
+                  },
+                  "Property": "tipo_suelo"
+                }
+              },
+              "queryRef": "Operacion.tipo_suelo",
+              "nativeQueryRef": "tipo_suelo"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Operacion"
+                    }
+                  },
+                  "Property": "Litros"
+                }
+              },
+              "queryRef": "Operacion.Litros",
+              "nativeQueryRef": "Litros"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Operacion"
+                    }
+                  },
+                  "Property": "Litros por m2 suelo dia observado"
+                }
+              },
+              "queryRef": "Operacion.Litros por m2 suelo dia observado",
+              "nativeQueryRef": "Litros por m2 suelo dia observado"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Operacion"
+                    }
+                  },
+                  "Property": "Caudal promedio"
+                }
+              },
+              "queryRef": "Operacion.Caudal promedio",
+              "nativeQueryRef": "Caudal promedio"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

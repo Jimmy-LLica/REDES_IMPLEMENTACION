@@ -5,6 +5,7 @@ const central = context.get('central');
 let state = context.get('estado');
 const bus = context.get('bus');
 const now = Date.now();
+const persistence = global.get('persistencia');
 
 function unpack(data) {
   if (typeof data === 'string') {
@@ -51,14 +52,14 @@ if (command) {
 }
 
 if (topic === 'central-http') {
-  return [null, httpReply(200, { updatedAt: now, areas: telemetry.summary(central, now), packetTracer: bus.packetTracer ?? null }), null];
+  return [null, httpReply(200, { updatedAt: now, areas: telemetry.summary(central, now), storage: persistence?.status() || null,
+    packetTracer: bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null }), null];
 }
 
 if (topic === 'red-status-http') {
   if (typeof msg.payload === 'string') {
     try { msg.payload = JSON.parse(msg.payload); } catch {}
   }
-  console.log('DIAGNOSTICO RECIBIDO EN NODE-RED:', JSON.stringify(msg.payload));
   let { norte, sur, postNorte, postSur, virtualNorte = 0, virtualSur = 0 } = msg.payload || {};
   postNorte = Number(postNorte) || 0;
   postSur = Number(postSur) || 0;
@@ -67,18 +68,20 @@ if (topic === 'red-status-http') {
   const stages = ['esperando', 'alcanzable', 'sin-respuesta', 'respuesta-invalida'];
   if (!stages.includes(norte)) norte = 'esperando';
   if (!stages.includes(sur)) sur = 'esperando';
-  bus.packetTracer = { at: now, norte, sur, postNorte, postSur, virtualNorte, virtualSur };
+  const safe = v => typeof v === 'string' ? v.slice(0, 240) : '';
+  bus.packetTracer = { at: now, norte, sur, postNorte, postSur, virtualNorte, virtualSur,
+    errorNorte: safe(msg.payload.errorNorte), errorSur: safe(msg.payload.errorSur) };
   return [null, httpReply(200, { ok: true }), null];
 }
 
-if (topic === 'esp32' || topic === 'red-http') {
-  console.log('TELEMETRIA RECIBIDA:', topic, JSON.stringify(msg.payload));
+if (topic === 'esp32' || topic === 'red-http' || topic === 'lorawan') {
   if (typeof msg.payload === 'string') {
     try { msg.payload = JSON.parse(msg.payload); } catch {}
   }
-  const source = topic === 'esp32' ? 'wokwi' : 'packet-tracer';
+  const source = topic === 'esp32' ? 'wokwi' : topic === 'lorawan' ? 'lorawan' : 'packet-tracer';
   const result = telemetry.accept(central, msg.payload, source, now, model.CONFIG);
-  if (result.error) return [null, httpReply(result.status, { error: result.error, version: 2 }), null];
+  if (result.error) return [null, msg.res ? httpReply(result.status, { error: result.error, version: 3 }) : null,
+    { topic: 'rechazo-telemetria', payload: { farm: msg.payload?.farm, error: result.error, status: result.status } }];
   if (result.sync) {
     return [null, httpReply(200, 'RG2 0 ' + bus.frame + ' ' + now + '\n', 'text/plain; charset=utf-8'), null];
   }
@@ -87,9 +90,10 @@ if (topic === 'esp32' || topic === 'red-http') {
   } catch {
     // En una instalación importada sin el almacén opcional, central sigue en memoria.
   }
-  if (source === 'packet-tracer') {
-    return [null, httpReply(200, { ok: true, farm: msg.payload.farm, packets: result.entry.packets }), {
-      topic: 'packet-tracer', payload: { parcela: msg.payload.farm, secuencia: result.packet.seq, paquetes: result.entry.packets }
+  persistence?.record(msg.payload.farm, result.packet).catch(error => node.error('Cola SQL: ' + error.message));
+  if (source !== 'wokwi') {
+    return [null, msg.res ? httpReply(200, { ok: true, farm: msg.payload.farm, packets: result.entry.packets }) : null, {
+      topic: source, payload: { parcela: msg.payload.farm, secuencia: result.packet.seq, paquetes: result.entry.packets }
     }];
   }
   bus.packet = result.packet;
@@ -131,6 +135,14 @@ if (!error && ['tick', 'reset', 'start', 'next', 'stop', 'mode', 'fault', 'onlin
   model.setSupply(state, external, available ? bus.packet : null);
 }
 context.set('estado', state);
+if (topic === 'reset') { bus.lastEventId = 0; bus.eventEpoch = (bus.eventEpoch || 0) + 1; }
+const newEvents = state.events.filter(event => event.id > (bus.lastEventId || 0));
+if (newEvents.length) {
+  persistence?.recordEvents('tacna-centro', 'controller-' + bus.boot + '-' + (bus.eventEpoch || 0),
+    newEvents.map(event => ({ ...event, pending: state.pending.some(p => p.id === event.id) })))
+    .catch(error => node.error('Cola de eventos SQL: ' + error.message));
+  bus.lastEventId = state.sequence;
+}
 bus.frame += topic === 'estado-http' ? 0 : 1;
 const snapshot = model.snapshot(state);
 const desired = external && available && snapshot.active !== null ? snapshot.active + 1 : 0;
@@ -139,10 +151,11 @@ snapshot.transport = {
   source: bus.source, connected: available, packets: bus.packets, packet: bus.packet, desired
 };
 snapshot.central = telemetry.summary(central, now);
+snapshot.storage = persistence?.status() || null;
 snapshot.packetTracer = bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null;
 
 if (topic === 'estado-http') {
-  return [null, httpReply(200, { project: 'RiegoGuard-Tacna', version: 5, state: snapshot }), null];
+  return [null, httpReply(200, { project: 'RiegoGuard-Tacna', version: 6, telemetryVersion: 3, state: snapshot }), null];
 }
 
 node.status({

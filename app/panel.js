@@ -6,6 +6,14 @@
     minimumFractionDigits: digits, maximumFractionDigits: digits
   });
   const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function coverageSvg(sensors) {
+    if (!sensors) return '<p class="sensor-note">v2 · Una lectura por sector; sin matriz de 4 sondas.</p>';
+    return '<svg class="coverage-map" viewBox="0 0 100 100" role="img" aria-label="Cobertura geométrica de cuatro sondas">'
+      + '<rect width="100" height="100" fill="#f1f5ed"/>'
+      + sensors.map(s => '<circle cx="' + s.x * 10 + '" cy="' + s.y * 10 + '" r="35.4" fill="' + (s.valid ? '#31816325' : '#d8502025') + '" stroke="' + (s.valid ? '#318163' : '#d85020') + '"/>'
+        + '<circle cx="' + s.x * 10 + '" cy="' + s.y * 10 + '" r="2.5" fill="' + (s.valid ? '#24734d' : '#bb3929') + '"/>').join('') + '</svg>';
+  }
   const set = (id, value) => {
     const element = find(id);
     if (element.textContent !== value) element.textContent = value;
@@ -39,10 +47,13 @@
         <div class="moisture-meter" role="meter" aria-label="Humedad de ${id}" aria-valuemin="0" aria-valuemax="100"><span class="fill"></span></div>
       </div>
       <div class="valve"><span>Válvula</span><span class="valve-state"><i></i><b></b></span></div>`;
+    const sensorInfo = document.createElement('div');
+    sensorInfo.className = 'sector-sensors';
+    element.append(sensorInfo);
     find('parcel').append(element);
     return {
       element, value: element.querySelector('.sector-reading strong'), meter: element.querySelector('.moisture-meter'),
-      fill: element.querySelector('.fill'), valve: element.querySelector('.valve-state b')
+      fill: element.querySelector('.fill'), valve: element.querySelector('.valve-state b'), sensorInfo
     };
   });
   const sceneSectors = sectors.map(({ element }) => {
@@ -74,7 +85,7 @@
       const response = await fetch('/riegoguard/estado', { cache: 'no-store', signal: AbortSignal.timeout(1600) });
       if (!response.ok) throw new Error();
       const payload = await response.json();
-      if (payload.version !== 5) throw new Error();
+      if (payload.version !== 6) throw new Error('Versión del flujo incompatible. Reinicia Node-RED con los archivos actualizados.');
       applySnapshot(payload.state);
     } catch {
       render(current);
@@ -145,6 +156,7 @@
     find('pause').addEventListener('click', () => send('stop'));
     find('scene-pause').addEventListener('click', () => send('stop'));
     find('scene-controls').addEventListener('click', () => showView('simulation'));
+    find('scene-farm').addEventListener('change', () => renderScene(current));
     document.querySelectorAll('[data-view]').forEach((button) =>
       button.addEventListener('click', () => showView(button.dataset.view))
     );
@@ -186,6 +198,7 @@
     }
     set('active', live() ? data.active === null ? '0' : '1' : '—');
     set('total', format(data.total));
+    set('soil-band-label', data.sectors.some(s => s.type) ? data.sectors.map(s => s.id + ' ' + s.lower + '–' + s.upper + ' %').join(' · ') : '35–45 %');
     data.sectors.forEach((sector, index) => {
       const view = sectors[index];
       view.element.classList.toggle('is-open', live() && sector.open);
@@ -198,6 +211,13 @@
       view.meter.setAttribute('aria-valuetext', valid ? moisture : 'Sin lectura válida');
       view.fill.style.width = (valid ? sector.moisture : 0) + '%';
       view.valve.textContent = valid ? sector.open ? 'Abierta' : 'Cerrada' : 'Sin lectura';
+      const signature = JSON.stringify([sector.type, sector.coverage, sector.sensors?.map(s => s.valid)]);
+      if (view.sensorInfo.dataset.signature !== signature) {
+        view.sensorInfo.dataset.signature = signature;
+        view.sensorInfo.innerHTML = '<p class="sensor-note">' + (sector.type ? escape(Agronomia.PROFILES[sector.type].name) : 'Ensayo legado')
+          + ' · banda ' + sector.lower + '–' + sector.upper + ' %'
+          + (sector.coverage == null ? '' : ' · cobertura geométrica ' + sector.coverage + ' %') + '</p>' + coverageSvg(sector.sensors);
+      }
     });
   }
 
@@ -225,7 +245,8 @@
         : 'El próximo sector está listo. Pulsa Siguiente turno para abrir su válvula.';
       note = { title: 'Turno completado', detail, icon: 'activity' };
     }
-    if (waitingSoil) note = { title: 'Esperando un sector seco', detail: 'El próximo turno se abre al recibir humedad de suelo válida de 35 % o menos.', icon: 'activity' };
+    if (waitingSoil) note = { title: 'Esperando un sector seco', detail: 'El próximo turno se abre al recibir humedad válida bajo el umbral propio del sector: '
+      + data.sectors.map(s => s.id + ' ≤ ' + s.lower + ' %').join(' · '), icon: 'activity' };
     if (data.active !== null) {
       note = { title: `Regando sector ${data.sectors[data.active].id}`, detail: `${format(data.flow, 1)} L/min · ${format(data.pressure, 1)} bar con la válvula abierta.`, icon: 'water' };
     }
@@ -260,12 +281,37 @@
   }
 
   function renderScene(data) {
+    const farmId = find('scene-farm').value;
+    const remote = farmId !== 'tacna-centro';
+    const area = remote ? data.central?.find(a => a.id === farmId) : null;
+    if (remote) {
+      const packet = area?.last;
+      const online = live() && area?.online;
+      data = { ...data, active: online && packet.valve > 0 ? packet.valve - 1 : null,
+        flow: online ? packet.flow : 0, pressure: online ? packet.pressure : 0, measured: true,
+        lock: null, lastSample: null, supply: { flow: online ? packet.flow : 0, pressure: online ? packet.pressure : 0 },
+        sectors: [0, 1, 2, 3].map(i => ({ id: 'S' + (i + 1), moisture: packet?.soil[i] ?? 0,
+          sensors: packet?.sectors?.[i]?.sensors || null, open: online && packet.valve === i + 1,
+          valid: online && packet?.soil[i] != null })) };
+    }
     scene?.setState(live() ? data : {
       ...data, active: null, flow: 0, pressure: 0, sectors: data.sectors.map((sector) => ({ ...sector, open: false }))
     });
     if (activeView !== 'parcel3d') return;
-    set('clock3d', 'Día ' + data.day + ' · ' + data.time);
-    set('scene-source', data.transport?.source === 'wokwi' ? 'Wokwi · suelo modelado e hidráulica' : 'Simulador interno');
+    set('clock3d', remote ? (area?.last ? 'Muestra · ' + new Date(area.last.sampledAt).toLocaleTimeString('es-PE') : 'Sin muestra')
+      : 'Día ' + data.day + ' · ' + data.time);
+    set('scene-source', remote ? Agronomia.FARMS[farmId].name + ' · ' + (area?.online ? area.source : 'Sin datos vigentes')
+      : data.transport?.source === 'wokwi' ? 'Wokwi · suelo modelado e hidráulica' : 'Simulador interno');
+    find('scene-start').hidden = remote;
+    if (remote) find('scene-pause').hidden = true;
+    find('scene-fault').disabled = remote;
+    find('scene-controls').hidden = remote;
+    if (remote) {
+      set('scene-status-title', !area?.online ? 'Sin telemetría vigente' : data.active === null ? 'Nodo autónomo en espera' : 'Riego remoto · S' + (data.active + 1));
+      set('scene-status-detail', !area?.online ? 'Espera una muestra nueva de esta parcela para comprobar su estado actual.'
+        : 'La válvula y la hidráulica corresponden a la telemetría del nodo. El control de esta parcela se ejecuta en el simulador remoto.');
+      find('scene-status-icon').setAttribute('href', '#i-' + (!area?.online ? 'wifi' : data.active === null ? 'activity' : 'water'));
+    }
     set('scene-flow', live() ? format(data.flow, 1) : '—');
     set('scene-pressure', live() ? format(data.pressure, 1) : '—');
     const spraying = live() && data.active !== null && data.flow > 0 && data.pressure > 0;
@@ -274,7 +320,7 @@
     const sample = data.lastSample;
     find('scene-sample').classList.toggle('sample-alarm', Boolean(data.lock));
     let sampleLabel = `Disponible · ${format(data.supply.flow, 1)} L/min · ${format(data.supply.pressure, 1)} bar`;
-    if (!live() || waitingForEsp(data)) sampleLabel = 'Sin lectura disponible.';
+    if (!live() || (!remote && waitingForEsp(data)) || (remote && !area?.online)) sampleLabel = 'Sin lectura disponible.';
     else if (data.active !== null) sampleLabel = 'Mínimos de protección · 7 L/min y 1,2 bar';
     else if (sample) sampleLabel = `Última lectura ${sample.sector} · ${format(sample.flow, 1)} L/min · ${format(sample.pressure, 1)} bar`;
     set('scene-sample', sampleLabel);
@@ -345,23 +391,30 @@
     set('packet-status', connected && packetTracer?.online
       ? 'Pasarela conectada. Norte: ' + pathState(packetTracer.norte, packetTracer.virtualNorte, packetTracer.postNorte)
         + '. Sur: ' + pathState(packetTracer.sur, packetTracer.virtualSur, packetTracer.postSur) + '.'
+        + (packetTracer.errorNorte ? ' Norte: ' + packetTracer.errorNorte : '')
+        + (packetTracer.errorSur ? ' Sur: ' + packetTracer.errorSur : '')
       : connected ? 'Sin señal de la pasarela. Abre RiegoGuard-Red.pkt en Realtime, comprueba los programas y permite el acceso HTTP local en Packet Tracer.'
         : 'Abre la central desde Node-RED para comprobar el enlace.');
     const reading = (value, unit) => value == null ? '—' : format(value, 1) + unit;
     find('farm-grid').innerHTML = areas.map((area) => {
       const currentData = connected && area.online;
       const status = currentData ? 'Vigente' : area.last ? 'Vencida' : 'Sin datos';
-      const source = area.source === 'wokwi' ? 'ESP32 · Wokwi' : 'Red · Packet Tracer';
+      const source = area.source === 'wokwi' ? 'ESP32 · Wokwi' : area.source === 'lorawan' ? 'LoRaWAN · ChirpStack · MQTT' : 'Red · Packet Tracer';
       const soil = (area.last?.soil || [null, null, null, null]).map((value, index) =>
         '<span><b>S' + (index + 1) + '</b>' + reading(value, ' %') + '</span>'
       ).join('');
       const modeled = currentData && area.source === 'wokwi' && data.measured
         ? '<p class="farm-age">Suelo modelado S1–S4: ' + data.sectors.map((sector) => sector.valid ? format(sector.moisture, 2) + ' %' : '—').join(' · ') + '</p>'
         : '';
+      const coverage = area.last?.sectors ? area.last.sectors.map(s => '<div class="farm-sensor-sector"><b>' + s.id + ' · ' + escape(s.name)
+        + '</b><span>Banda ' + s.lower + '–' + s.upper + ' % · ' + s.sensors.filter(p => p.valid).length + '/4 sondas · cobertura ' + s.coverage + ' %'
+        + (s.degraded ? ' · ' + (s.operational ? 'Mantenimiento requerido' : 'Riego inhibido') : '') + '</span>' + coverageSvg(s.sensors) + '</div>').join('') : '';
+      const rf = area.last?.rf;
       return `<article class="card farm-card">
         <div class="card-heading"><div><h2>${area.name}</h2><p>${source}</p></div><span class="pill ${currentData ? 'online' : area.last ? 'offline' : 'neutral'}"><i></i>${status}</span></div>
         <div class="farm-moisture" aria-label="Humedad de suelo por sector">${soil}</div>
         ${modeled}
+        ${coverage ? '<details><summary>16 sondas y cobertura por sector</summary><div class="farm-sensor-grid">' + coverage + '</div></details>' : ''}
         <dl class="protocol-stats">
           <div><dt>Temperatura</dt><dd>${reading(area.last?.air.temperature, ' °C')}</dd></div>
           <div><dt>Humedad del aire</dt><dd>${reading(area.last?.air.humidity, ' %')}</dd></div>
@@ -371,8 +424,15 @@
           <div><dt>Volumen estimado</dt><dd>${reading(area.liters, ' L')}</dd></div>
         </dl>
         <p class="farm-age">${area.last ? 'Última muestra hace ' + format(area.age / 1000, 1) + ' s · ' + format(area.packets) + ' paquetes' : 'Esperando el primer paquete'}</p>
+        <p class="farm-age">Vigencia máxima ${format(area.ttl / 1000, 1)} s${area.last && !currentData ? ' · Histórico sin actualización. No se utiliza para decisiones actuales.' : ''}</p>
+        ${area.diagnostic ? '<p class="sensor-note">Último rechazo: ' + escape(area.diagnostic.error) + ' (HTTP ' + area.diagnostic.status + ')</p>' : ''}
+        ${rf ? '<dl class="protocol-stats"><div><dt>RSSI / SNR simulados</dt><dd>' + reading(rf.rssi, ' dBm') + ' / ' + reading(rf.snr, ' dB') + '</dd></div><div><dt>SF / frecuencia</dt><dd>SF' + rf.sf + ' / ' + reading(rf.frequency, ' MHz') + '</dd></div><div><dt>ToA calculado</dt><dd>' + reading(rf.toaMs, ' ms') + '</dd></div><div><dt>Entrega estimada por FCnt</dt><dd>' + reading(area.pdr, ' %') + '</dd></div></dl>' : ''}
       </article>`;
     }).join('');
+    const storage = data.storage;
+    set('storage-status', storage ? (storage.connected ? 'PostgreSQL conectado' : storage.enabled ? 'PostgreSQL sin conexión' : 'SQL pendiente de configurar')
+      + ' · ' + storage.pending + ' registros en cola local · ' + storage.saved + ' guardados en esta ejecución'
+      + (storage.error ? ' · ' + storage.error : '') : 'Persistencia SQL no disponible en esta instancia.');
   }
 
   function renderEvents(data) {
@@ -426,7 +486,8 @@
     experimentInput = {
       source: packet ? 'Wokwi' : 'Simulador interno',
       captured: new Date().toISOString(), seq: packet?.seq,
-      soil: current.sectors.map((sector) => sector.moisture), ...current.supply
+      soil: current.sectors.map((sector) => sector.moisture), ...current.supply,
+      soilTypes: current.sectors.every(s => s.type) ? current.sectors.map(s => s.type) : undefined
     };
     results = RiegoGuard.experiment(experimentInput);
     const { source, soil, flow, pressure } = experimentInput;

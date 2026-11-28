@@ -1,0 +1,89 @@
+name: riegoguard-v2
+services:
+  postgres:
+    restart: unless-stopped
+    image: timescale/timescaledb:2.17.2-pg16
+    environment:
+      POSTGRES_USER: riegoguard
+      POSTGRES_PASSWORD: ${RG_DB_PASSWORD:?Ejecuta primero node preparar.js}
+      POSTGRES_DB: riegoguard
+    ports: ["127.0.0.1:5432:5432"]
+    volumes:
+      - sql-data:/var/lib/postgresql/data
+      - ./sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U riegoguard -d riegoguard"]
+      interval: 5s
+      retries: 20
+  redis:
+    restart: unless-stopped
+    image: redis:7-alpine
+    command: redis-server --save 60 1
+    volumes: ["redis-data:/data"]
+  mosquitto:
+    restart: unless-stopped
+    image: eclipse-mosquitto:2
+    ports: ["127.0.0.1:1883:1883"]
+    volumes:
+      - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mqtt-data:/mosquitto/data
+  chirpstack:
+    restart: unless-stopped
+    image: chirpstack/chirpstack:4
+    command: -c /etc/chirpstack
+    depends_on:
+      postgres: { condition: service_healthy }
+      mosquitto: { condition: service_started }
+      redis: { condition: service_started }
+    environment:
+      RG_DB_PASSWORD: ${RG_DB_PASSWORD}
+      RG_API_SECRET: ${RG_API_SECRET}
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: ["./chirpstack:/etc/chirpstack:ro"]
+  gateway-bridge:
+    restart: unless-stopped
+    image: chirpstack/chirpstack-gateway-bridge:4
+    depends_on: [mosquitto]
+    ports: ["127.0.0.1:1700:1700/udp"]
+    volumes: ["./gateway-bridge.toml:/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml:ro"]
+  rest-api:
+    restart: unless-stopped
+    image: chirpstack/chirpstack-rest-api:4
+    command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
+    depends_on: [chirpstack]
+    ports: ["127.0.0.1:8090:8090"]
+  lwn:
+    restart: unless-stopped
+    image: riegoguard-lwn:${RG_RELEASE:-local}
+    build: ./lwn
+    depends_on: [gateway-bridge]
+    ports: ["127.0.0.1:8000:8000", "127.0.0.1:8001:8001"]
+    volumes: ["lwn-data:/data"]
+    environment:
+      RG_RF_DROP: ${RG_RF_DROP:-0}
+      RG_SENSOR_FAILURES: ${RG_SENSOR_FAILURES:-}
+      RG_SENSOR_OFFSET_ADC: ${RG_SENSOR_OFFSET_ADC:-0}
+      RG_TEMPERATURE_C: ${RG_TEMPERATURE_C:-24}
+  node-red:
+    restart: unless-stopped
+    image: riegoguard-nodered:${RG_RELEASE:-local}
+    profiles: [vps]
+    build:
+      context: ..
+      dockerfile: integrations/NodeRED.Dockerfile
+    depends_on:
+      postgres: { condition: service_healthy }
+      mosquitto: { condition: service_started }
+    environment:
+      RG_MQTT_HOST: mosquitto
+      RG_MQTT_PORT: 1883
+      RG_DATABASE_URL: postgres://riegoguard:${RG_DB_PASSWORD}@postgres:5432/riegoguard
+      RG_DATA_DIR: /data
+    ports: ["127.0.0.1:1880:1880"]
+    volumes: ["nodered-data:/data"]
+volumes:
+  sql-data:
+  redis-data:
+  mqtt-data:
+  lwn-data:
+  nodered-data:

@@ -1,0 +1,10 @@
+{
+  "kind": "Telemetría sintética en instancia aislada; no acredita Cisco ni radio de campo",
+  "http": true,
+  "mqttReal": true,
+  "parcels": 4,
+  "sensors": 64,
+  "e4": true,
+  "browserErrors": [],
+  "version": 6
+}

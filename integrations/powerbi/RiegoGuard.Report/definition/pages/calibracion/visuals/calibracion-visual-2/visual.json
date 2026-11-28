@@ -1,0 +1,93 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.1.0/schema.json",
+  "name": "calibracion-visual-2",
+  "position": {
+    "x": 24,
+    "y": 366,
+    "width": 604,
+    "height": 318,
+    "z": 2,
+    "tabOrder": 2
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Parcelas"
+                    }
+                  },
+                  "Property": "nombre"
+                }
+              },
+              "queryRef": "Parcelas.nombre",
+              "nativeQueryRef": "nombre"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "sensor_id"
+                }
+              },
+              "queryRef": "Calibracion.sensor_id",
+              "nativeQueryRef": "sensor_id"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "temp_aire"
+                }
+              },
+              "queryRef": "Calibracion.temp_aire",
+              "nativeQueryRef": "temp_aire"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "estado_sensor"
+                }
+              },
+              "queryRef": "Calibracion.estado_sensor",
+              "nativeQueryRef": "estado_sensor"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Calibracion"
+                    }
+                  },
+                  "Property": "Diferencia de escala"
+                }
+              },
+              "queryRef": "Calibracion.Diferencia de escala",
+              "nativeQueryRef": "Diferencia de escala"
+            }
+          ]
+        }
+      }
+    }
+  }
+}
