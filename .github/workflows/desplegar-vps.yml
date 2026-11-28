@@ -53,11 +53,11 @@ jobs:
           "${compose[@]}" config --quiet
           "${compose[@]}" run --rm --no-deps --entrypoint caddy portal validate --config /etc/caddy/Caddyfile --adapter caddyfile
           "${compose[@]}" run --detach --no-deps --service-ports --name rg-ci-portal portal
-          trap 'docker rm -f rg-ci-portal >/dev/null' EXIT
+          trap 'status=$?; if (( status != 0 )); then docker logs rg-ci-portal; fi; docker rm -f rg-ci-portal >/dev/null' EXIT
           sitio="https://$RG_PUBLIC_HOST:$RG_PUBLIC_PORT"
           cert="$RG_TLS_DIR/RiegoGuard-CA.crt"
           tls=(--noproxy '*' --cacert "$cert" --connect-to "$RG_PUBLIC_HOST:$RG_PUBLIC_PORT:127.0.0.1:$RG_PUBLIC_PORT")
-          curl "${tls[@]}" --retry 5 --retry-connrefused --silent --show-error --output /dev/null "$sitio/"
+          curl "${tls[@]}" --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 --silent --show-error --output /dev/null "$sitio/"
           test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/riegoguard/panel")" = 401
           test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -o /dev/null -w '%{http_code}' "$sitio/")" = 302
       - name: Probar PostgreSQL y TimescaleDB reales
