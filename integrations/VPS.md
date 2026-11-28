@@ -4,12 +4,14 @@ Completa primero la [instalación automática por HTTPS](VPS-WEB.md). El VPS obt
 
 Para usar los ejemplos de PowerShell que ejecutan `ssh`, verifica el cliente con `ssh -V`. También puedes configurar los mismos reenvíos de puerto desde MobaXterm. Para ejecutar `provisionar.js` desde Windows necesitas Node.js. Ese paso también se describe [desde el VPS con Docker](VPS-WEB.md#registrar-lorawan-desde-el-vps).
 
+En el VPS, añade `RG_TUNNEL_ENABLED=true` a `/root/riegoguard/stack.env` y ejecuta `systemctl start --no-block riegoguard-actualizar.service`. Espera la verificación antes de abrir el túnel. Este modo añade los puertos de administración en loopback. PostgreSQL usa el puerto **15432** del VPS y **5433** en tu PC.
+
 ## 1. Abrir el túnel desde Windows
 
 Cierra primero tu Node-RED local si ocupa 1880. Ejecuta en PowerShell y conserva esa consola abierta:
 
 ```powershell
-ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 1880:127.0.0.1:1880 -L 8080:127.0.0.1:8080 -L 8090:127.0.0.1:8090 -L 8000:127.0.0.1:8000 -L 5433:127.0.0.1:5432 TU_USUARIO_SSH@TU_VPS
+ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -L 1880:127.0.0.1:1880 -L 8080:127.0.0.1:8080 -L 8090:127.0.0.1:8090 -L 8000:127.0.0.1:8000 -L 5433:127.0.0.1:15432 TU_USUARIO_SSH@TU_VPS
 ```
 
 Añade `-p PUERTO` si tu SSH no utiliza 22. El puerto 5433 local evita interferir con un PostgreSQL que ya tengas en tu PC.

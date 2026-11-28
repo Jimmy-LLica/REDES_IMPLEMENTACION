@@ -7,7 +7,6 @@ services:
       POSTGRES_USER: riegoguard
       POSTGRES_PASSWORD: ${RG_DB_PASSWORD:?Ejecuta primero node preparar.js}
       POSTGRES_DB: riegoguard
-    ports: ["127.0.0.1:5432:5432"]
     volumes:
       - sql-data:/var/lib/postgresql/data
       - ./sql:/docker-entrypoint-initdb.d:ro
@@ -23,7 +22,6 @@ services:
   mosquitto:
     restart: unless-stopped
     image: eclipse-mosquitto:2
-    ports: ["127.0.0.1:1883:1883"]
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - mqtt-data:/mosquitto/data
@@ -38,26 +36,22 @@ services:
     environment:
       RG_DB_PASSWORD: ${RG_DB_PASSWORD}
       RG_API_SECRET: ${RG_API_SECRET}
-    ports: ["127.0.0.1:8080:8080"]
     volumes: ["./chirpstack:/etc/chirpstack:ro"]
   gateway-bridge:
     restart: unless-stopped
     image: chirpstack/chirpstack-gateway-bridge:4
     depends_on: [mosquitto]
-    ports: ["127.0.0.1:1700:1700/udp"]
     volumes: ["./gateway-bridge.toml:/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml:ro"]
   rest-api:
     restart: unless-stopped
     image: chirpstack/chirpstack-rest-api:4
     command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
     depends_on: [chirpstack]
-    ports: ["127.0.0.1:8090:8090"]
   lwn:
     restart: unless-stopped
     image: riegoguard-lwn:${RG_RELEASE:-local}
     build: ./lwn
     depends_on: [gateway-bridge]
-    ports: ["127.0.0.1:8000:8000", "127.0.0.1:8001:8001"]
     volumes: ["lwn-data:/data"]
     environment:
       RG_RF_DROP: ${RG_RF_DROP:-0}
@@ -80,7 +74,6 @@ services:
       RG_DATABASE_URL: postgres://riegoguard:${RG_DB_PASSWORD}@postgres:5432/riegoguard
       RG_DATA_DIR: /data
       RG_POWERBI_EMBED_URL: ${RG_POWERBI_EMBED_URL:-}
-    ports: ["127.0.0.1:1880:1880"]
     volumes: ["nodered-data:/data"]
   portal:
     image: caddy:2.10-alpine

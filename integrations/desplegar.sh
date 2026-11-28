@@ -31,7 +31,11 @@ if [[ -n "$public_host" ]]; then
   export RG_CERT_FINGERPRINT="$(sha256sum < "$RG_TLS_DIR/server.crt")"
   profiles+=(--profile web)
 fi
-compose=(docker compose --env-file "$root/stack.env" -f "$folder/integrations/compose.yaml" "${profiles[@]}")
+compose_files=(-f "$folder/integrations/compose.yaml")
+if [[ "$(portal_value RG_TUNNEL_ENABLED "$root/stack.env")" == true ]]; then
+  compose_files+=(-f "$folder/integrations/compose.tunel.yaml")
+fi
+compose=(docker compose --env-file "$root/stack.env" "${compose_files[@]}" "${profiles[@]}")
 "${compose[@]}" config --quiet
 if [[ "${#profiles[@]}" -gt 2 ]]; then
   install -d -m 700 "$RG_DOWNLOAD_DIR"
@@ -51,7 +55,11 @@ rollback() {
       restore_profiles=(--profile vps)
       "${compose[@]}" stop portal || true
     fi
-    docker compose --env-file "$root/stack.env" -f "$previous/integrations/compose.yaml" "${restore_profiles[@]}" up -d --no-build || true
+    local restore_files=(-f "$previous/integrations/compose.yaml")
+    if [[ "${#compose_files[@]}" -gt 2 && -f "$previous/integrations/compose.tunel.yaml" ]]; then
+      restore_files+=(-f "$previous/integrations/compose.tunel.yaml")
+    fi
+    docker compose --env-file "$root/stack.env" "${restore_files[@]}" "${restore_profiles[@]}" up -d --no-build || true
   fi
 }
 trap 'rollback; exit 1' ERR
@@ -61,7 +69,12 @@ for file in 001-esquema.sql 002-dimensiones.sql; do
   "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U riegoguard -d riegoguard < "$folder/integrations/sql/$file"
 done
 for attempt in $(seq 1 40); do
-  if curl -fsS --max-time 4 http://127.0.0.1:1880/riegoguard/estado | python3 -c 'import sys,json; d=json.load(sys.stdin);sys.exit(0 if d.get("version")==6 and d["state"]["transport"]["ticks"]>0 else 1)'; then
+  if "${compose[@]}" exec -T node-red node -e '
+    fetch("http://127.0.0.1:1880/riegoguard/estado", { signal: AbortSignal.timeout(4000) })
+      .then(response => response.json())
+      .then(data => { if (data.version !== 6 || !(data.state.transport.ticks > 0)) process.exitCode = 1; })
+      .catch(() => { process.exitCode = 1; });
+  ' 2>/dev/null; then
     if [[ -n "$public_host" ]]; then
       status="$(curl --noproxy '*' --silent --max-time 4 --cacert "$RG_TLS_DIR/RiegoGuard-CA.crt" --connect-to "$RG_PUBLIC_HOST:$RG_PUBLIC_PORT:127.0.0.1:$RG_PUBLIC_PORT" \
         --output /dev/null --write-out '%{http_code}' "https://$RG_PUBLIC_HOST:$RG_PUBLIC_PORT/riegoguard/panel" || true)"

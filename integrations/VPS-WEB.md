@@ -2,7 +2,7 @@
 
 GitHub Actions prueba cada cambio de `main`. El VPS consulta GitHub por HTTPS cada cinco minutos y despliega el commit que esté en `main` si su validación termina correctamente. `systemd` vuelve a iniciar estas consultas tras un reinicio. La sesión habitual de MobaXterm sigue sirviendo para administrar el VPS. No hay que modificar SSH, compartir claves con GitHub ni configurar secretos en el repositorio. [API de ejecuciones de GitHub Actions](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) · [Temporizadores de systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
 
-El portal se abre en `https://IP_PUBLICA:8443/`. RiegoGuard escucha en su propio puerto TCP. Usa la IPv4 que aparece en el panel del proveedor. El VPS genera una autoridad certificadora privada y un certificado para esa IP. Para autenticar la conexión desde Windows se importa una vez el certificado público de la autoridad. Wokwi lo recibe en su firmware. [Verificación de certificados TLS](https://github.com/curl/curl/blob/master/docs/SSLCERTS.md)
+El portal se abre en `https://IP_PUBLICA:8443/`. El portal es el único servicio con un puerto publicado de forma predeterminada. PostgreSQL, Node-RED y LoRaWAN se comunican en la red de Docker. Usa la IPv4 que aparece en el panel del proveedor. El VPS genera una autoridad certificadora privada y un certificado para esa IP. Para autenticar la conexión desde Windows se importa una vez el certificado público de la autoridad. Wokwi lo recibe en su firmware. [Verificación de certificados TLS](https://github.com/curl/curl/blob/master/docs/SSLCERTS.md)
 
 ## 1. Instalar los requisitos en el VPS
 
@@ -134,8 +134,9 @@ export RG_CHIRPSTACK_TOKEN=$("${compose[@]}" exec -T chirpstack \
   | sed -n 's/^token: //p')
 test -n "$RG_CHIRPSTACK_TOKEN" || { echo 'ChirpStack no devolvió una clave'; exit 1; }
 install -d -m 700 "$HOME/riegoguard/provision"
-docker run --rm --network host -u "$(id -u):$(id -g)" \
+docker run --rm --network riegoguard-v2_default -u "$(id -u):$(id -g)" \
   -e RG_CHIRPSTACK_TOKEN -e RG_CHIRPSTACK_KEYS_FILE=/provision/claves-nodos.local.json \
+  -e RG_CHIRPSTACK_API=http://rest-api:8090/api -e RG_LWN_API=http://lwn:8000/api \
   -v "$(cd .. && pwd -P):/app:ro" -v "$HOME/riegoguard/provision:/provision" \
   -w /app node:22-alpine node integrations/provisionar.js
 unset RG_CHIRPSTACK_TOKEN
@@ -147,16 +148,14 @@ Confirma el registro y la recepción de tramas en **Central de parcelas**. Puede
 
 El proyecto `integrations/powerbi/RiegoGuard.pbip` contiene las tres páginas del informe. Un autor con acceso a Power BI Service publica el informe y los permisos de lectura desde su espacio de trabajo. Para que el servicio actualice el modelo, debe tener una conexión de datos soportada que alcance PostgreSQL. `localhost:5433` es el origen del modo de autoría por túnel y debe reemplazarse en el modelo publicado. Con PostgreSQL en una red privada, el servicio necesita un gateway de datos compatible o un origen de datos accesible desde Power BI Service. El portal conserva SQL en la red privada del VPS.
 
-Desde el informe publicado, selecciona **Archivo → Insertar informe → Sitio web o portal** y copia el enlace seguro `https://app.powerbi.com/reportEmbed?reportId=…`. Añade o actualiza esta línea en `~/riegoguard/stack.env` y recrea el servicio Node-RED con la configuración nueva.
+Desde el informe publicado, selecciona **Archivo → Insertar informe → Sitio web o portal** y copia el enlace seguro `https://app.powerbi.com/reportEmbed?reportId=…`. Añade o actualiza esta línea en `~/riegoguard/stack.env` y solicita una actualización para aplicar la configuración nueva.
 
 ```dotenv
 RG_POWERBI_EMBED_URL='https://app.powerbi.com/reportEmbed?reportId=ID_REAL&autoAuth=true'
 ```
 
 ```bash
-cd /root/riegoguard/current/integrations
-export RG_RELEASE="$(basename "$(readlink /root/riegoguard/current)")"
-docker compose --env-file /root/riegoguard/stack.env --profile vps --profile web up -d --no-deps node-red
+systemctl start --no-block riegoguard-actualizar.service
 ```
 
 En RiegoGuard abre **Power BI**. El informe se renderiza dentro de la pestaña y Microsoft solicita inicio de sesión según los permisos y la licencia o capacidad del espacio. Los lectores pueden usar el navegador. Para la modalidad sin cuentas de Microsoft para lectores, se requiere Power BI Embedded con capacidad y un flujo de autenticación diferente. [Inserción segura de Power BI](https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-embed-secure)

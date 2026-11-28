@@ -37,7 +37,11 @@ jobs:
       - name: Validar stack Docker
         run: |
           node integrations/preparar.js
-          docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps config --quiet
+          compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" -f integrations/compose.tunel.yaml config --quiet
+          # El PostgreSQL del runner ya ocupa 5432. RiegoGuard debe poder iniciar en la misma máquina.
+          "${compose[@]}" up -d --wait --wait-timeout 120 postgres
       - name: Validar el portal HTTPS
         env:
           RG_PUBLIC_HOST: 203.0.113.27
@@ -50,7 +54,13 @@ jobs:
           portal_certificado "$RG_PUBLIC_HOST" "$RG_TLS_DIR"
           export RG_PORTAL_HASH="$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext clave-efimera-ci)"
           compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web)
-          "${compose[@]}" config --quiet
+          "${compose[@]}" config --format json | python3 -c '
+          import json, sys
+          services = json.load(sys.stdin)["services"]
+          published = {name: service["ports"] for name, service in services.items() if service.get("ports")}
+          assert list(published) == ["portal"], published
+          assert len(published["portal"]) == 1 and str(published["portal"][0]["published"]) == "8443", published
+          '
           "${compose[@]}" run --rm --no-deps --entrypoint caddy portal validate --config /etc/caddy/Caddyfile --adapter caddyfile
           "${compose[@]}" run --detach --no-deps --service-ports --name rg-ci-portal portal
           trap 'status=$?; if (( status != 0 )); then docker logs rg-ci-portal; fi; docker rm -f rg-ci-portal >/dev/null' EXIT

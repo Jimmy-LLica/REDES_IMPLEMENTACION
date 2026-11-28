@@ -24,5 +24,5 @@ for (const [farm, p] of Object.entries(agro.FARMS)) {
   });
 }
 fs.writeFileSync(path.join(here, 'sql', '002-dimensiones.sql'), sql);
-console.log('Configuración y 64 sensores preparados para Docker Engine/Compose. Para despliegue automático consulta integrations/VPS.md.');
-console.log('RG_DATABASE_URL=postgres://riegoguard:' + secret.replace(/./g, '*') + '@127.0.0.1:5432/riegoguard');
+console.log('Configuración y 64 sensores preparados para Docker Engine/Compose. Para despliegue automático consulta integrations/VPS-WEB.md.');
+console.log('Con el complemento de túnel activo: postgres://riegoguard:' + secret.replace(/./g, '*') + '@127.0.0.1:15432/riegoguard');

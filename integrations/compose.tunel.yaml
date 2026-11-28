@@ -1,0 +1,16 @@
+# Puertos opcionales en loopback para administración por túnel SSH.
+services:
+  postgres:
+    ports: ["127.0.0.1:15432:5432"]
+  mosquitto:
+    ports: ["127.0.0.1:1883:1883"]
+  chirpstack:
+    ports: ["127.0.0.1:8080:8080"]
+  gateway-bridge:
+    ports: ["127.0.0.1:1700:1700/udp"]
+  rest-api:
+    ports: ["127.0.0.1:8090:8090"]
+  lwn:
+    ports: ["127.0.0.1:8000:8000", "127.0.0.1:8001:8001"]
+  node-red:
+    ports: ["127.0.0.1:1880:1880"]
