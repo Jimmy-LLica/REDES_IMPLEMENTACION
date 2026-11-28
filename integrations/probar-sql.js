@@ -38,6 +38,21 @@ async function run() {
     const history = await pool.query('SELECT tipo_suelo FROM bi_calibracion WHERE sensor_id=$1 AND ts IN ($2,$3) ORDER BY ts',
       [sur + '-S1-H1', new Date(legacy.sampledAt), new Date(recent.sampledAt)]);
     assert.deepEqual(history.rows.map(row => row.tipo_suelo), ['arenoso', 'franco_arcilloso']);
+    const wireless = { ...recent, boot: boot + '-radio', sampledAt: ts - 1000, rf: {
+      devEui: 'a840410000000002', fcnt: 9, gatewayId: '70b3d57ed006fc00', frequency: 915.2,
+      sf: 10, rssi: -105, snr: 6, toaMs: 600, payloadBytes: 46, latencyMs: 1000
+    }};
+    await service.record(sur, telemetry.accept({}, wireless, 'lorawan', ts, model.CONFIG).packet);
+    await service.flush();
+    const report = await service.report('1', sur);
+    assert.equal(report.farm, sur);
+    assert.equal(report.radioFarms[0].rssi, -105);
+    assert.ok(report.radioFarms[0].distance > 0);
+    assert.equal(report.spreading[0].sf, 10);
+    assert.equal(report.soil[0].valid, 48);
+    assert.equal(report.traffic.reduce((sum,row) => sum + row.count,0),3);
+    assert.deepEqual((await service.report('1','tacna-este')).radio, []);
+    await assert.rejects(service.report('48', sur), RangeError);
     // Un reintento conserva la misma clave y el mismo tiempo de adquisición.
     await service.record(input.farm,centro);await service.flush();
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);

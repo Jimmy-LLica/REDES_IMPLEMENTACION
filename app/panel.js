@@ -137,8 +137,8 @@
     const frame = find('report-frame');
     frame.src = embedUrl;
     frame.hidden = false;
-    find('report-open').href = embedUrl;
-    find('report-open').hidden = false;
+
+
     find('report-status').hidden = true;
   }
 
@@ -176,7 +176,7 @@
       const { embedUrl } = await response.json();
       if (frame.getAttribute('src')) return;
       if (!embedUrl) {
-        set('report-status', 'Informe de Power BI Service pendiente de vincular. El resumen de arriba usa los datos que ya recibe RiegoGuard.');
+        set('report-status', 'Pega un enlace de Power BI Service para mostrar también ese informe.');
         return;
       }
       showPowerBi(embedUrl);
@@ -200,7 +200,7 @@
       });
     }
     scene?.visibility(view === 'parcel3d');
-    if (view === 'report' && serverMode) loadPowerBi();
+    if (view === 'report') graphs.refresh();
     if (location.protocol !== 'file:') {
       const url = new URL(location.href);
       url.searchParams.set('view', view);
@@ -225,6 +225,9 @@
     find('scene-farm').addEventListener('change', () => renderScene(current));
     find('report-link-form').addEventListener('submit', linkPowerBi);
     find('report-link-settings').hidden = !serverMode;
+    const externalReport = find('report-powerbi');
+    externalReport.hidden = !serverMode;
+    externalReport.addEventListener('toggle', () => { if (externalReport.open) loadPowerBi(); });
     find('network-capture').addEventListener('click', captureNetwork);
     find('network-export').addEventListener('click', exportNetwork);
     const showAirtime = () => set('lab-toa', format(LoRaWAN.airtime(59, Number(find('lab-sf').value)), 1) + ' ms en aire');
@@ -706,6 +709,11 @@
         <td>${format(fixed.daily[index].intensity, 2)}</td><td>${format(fixed.daily[index].band, 1)} %</td></tr>`).join('');
   }
 
+  const graphs = Graficos.create({
+    find, format, serverMode,
+    names: Object.fromEntries(Object.entries(Agronomia.FARMS).map(([id, farm]) => [id, farm.name.replace('Tacna ', '')])),
+    sources: sourceNames
+  });
   registerControls();
   render(RiegoGuard.snapshot(state));
   const requestedView = new URL(location.href).searchParams.get('view');

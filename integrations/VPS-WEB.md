@@ -144,9 +144,9 @@ unset RG_CHIRPSTACK_TOKEN
 
 Confirma el registro y la recepción de tramas en **Central de parcelas**. Puedes ver los logs en el VPS con `"${compose[@]}" logs --tail=100 chirpstack gateway-bridge lwn node-red`. [CLI oficial de ChirpStack](https://www.chirpstack.io/docs/chirpstack/use/cli-commands.html)
 
-## Mostrar Power BI dentro de RiegoGuard
+## Enlace opcional de Power BI Service
 
-El proyecto `integrations/powerbi/RiegoGuard.pbip` contiene las tres páginas del informe. Un autor con acceso a Power BI Service publica el informe y los permisos de lectura desde su espacio de trabajo. Para que el servicio actualice el modelo, debe tener una conexión de datos soportada que alcance PostgreSQL. `localhost:5433` es el origen del modo de autoría por túnel y debe reemplazarse en el modelo publicado. Con PostgreSQL en una red privada, el servicio necesita un gateway de datos compatible o un origen de datos accesible desde Power BI Service. El portal conserva SQL en la red privada del VPS.
+La vista **Analítica** muestra los gráficos nativos con datos del PostgreSQL del VPS. Para esta vista basta el navegador. Si quieres añadir un informe de Microsoft, el proyecto `integrations/powerbi/RiegoGuard.pbip` contiene las tres páginas para autoría. Un autor con acceso a Power BI Service publica el informe y los permisos de lectura desde su espacio de trabajo. Para que el servicio actualice el modelo, debe tener una conexión de datos soportada que alcance PostgreSQL. `localhost:5433` es el origen del modo de autoría por túnel y debe reemplazarse en el modelo publicado. Con PostgreSQL en una red privada, el servicio necesita un gateway de datos compatible o un origen de datos accesible desde Power BI Service. El portal conserva SQL en la red privada del VPS.
 
 Desde el informe publicado, selecciona **Archivo → Insertar informe → Sitio web o portal** y copia el enlace seguro `https://app.powerbi.com/reportEmbed?reportId=…`. En el portal de RiegoGuard, abre **Analítica → Vincular un informe publicado**, pega el enlace seguro y pulsa **Vincular**. El portal guarda el enlace en el volumen de Node-RED. Para la configuración inicial también se admite **RG_POWERBI_EMBED_URL** en `~/riegoguard/stack.env`.
 

@@ -2,6 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const analytics = require('./analitica');
 
 // Cola en disco: la caída de PostgreSQL no bloquea el controlador ni borra muestras.
 function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: injectedPool, interval = 5000 } = {}) {
@@ -78,6 +79,19 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
       await client.query('COMMIT');
     } catch (error) { await client.query('ROLLBACK'); throw error; }
   }
+  function getPool() {
+    if (!pool) {
+      const { Pool } = require('../integrations/node_modules/pg');
+      pool = new Pool({ connectionString, connectionTimeoutMillis: 2000, max: 2 });
+      pool.on('error', error => { status.connected = false; status.error = error.message; });
+    }
+    return pool;
+  }
+  async function report(hours, farm) {
+    const filters = analytics.selection(hours, farm);
+    return status.enabled && !stopped ? analytics.read(getPool(), filters) : null;
+  }
+
   async function flush() {
     if (flushing || stopped) return;
     flushing = true;
@@ -87,12 +101,7 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
       const files = (await fs.readdir(directory)).filter(f => f.endsWith('.json'));
       status.pending = files.length;
       if (!status.enabled) return;
-      if (!pool) {
-        const { Pool } = require('../integrations/node_modules/pg');
-        pool = new Pool({ connectionString, connectionTimeoutMillis: 2000, max: 2 });
-        pool.on('error', error => { status.connected = false; status.error = error.message; });
-      }
-      const client = await pool.connect();
+      const client = await getPool().connect();
       try {
         await client.query('SELECT 1');
         status.connected = true; status.error = null;
@@ -110,6 +119,6 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
   timer.unref();
   const recordEvents = (farm, boot, events) => record(farm, { kind: 'events', boot, seq: events[0].id,
     sampledAt: Date.now(), events });
-  return { record, recordEvents, flush, status: () => ({ ...status }), close: async () => { stopped = true; clearInterval(timer); await writing; await pool?.end(); } };
+  return { record, recordEvents, flush, report, status: () => ({ ...status }), close: async () => { stopped = true; clearInterval(timer); await writing; await pool?.end(); } };
 }
 module.exports = { create };

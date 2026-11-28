@@ -73,6 +73,25 @@ const nodes = [
   ...entry('rg-network-http', 'POST · parcelas Packet Tracer', 'post', '/riegoguard/red', 'red-http', 455),
   ...entry('rg-central-http', 'GET · datos centralizados', 'get', '/riegoguard/central', 'central-http', 500),
   ...entry('rg-network-status-http', 'POST · diagnóstico Packet Tracer', 'post', '/riegoguard/red/diagnostico', 'red-status-http', 535),
+  editorNode('rg-analytics-http', 'http in', {
+    name: 'GET · analítica de la central', method: 'get', url: '/riegoguard/analitica', upload: false,
+    x: 185, y: 750, wires: [['rg-analytics-query']]
+  }),
+  editorNode('rg-analytics-query', 'function', {
+    name: 'Series de PostgreSQL por parcela y periodo', outputs: 1, x: 485, y: 750,
+    func: `
+msg.headers = { "Cache-Control": "no-store" };
+try {
+  const { hours, farm } = msg.req.query || {};
+  msg.payload = { history: await global.get("persistencia").report(hours, farm) };
+} catch (error) {
+  const invalid = error.name === "RangeError";
+  msg.statusCode = invalid ? 400 : 503;
+  msg.payload = { error: invalid ? error.message : "El histórico SQL no está disponible." };
+}
+return msg;`,
+    wires: [['rg-http-response']]
+  }),
   editorNode('rg-powerbi-http', 'http in', {
     name: 'GET · informe Power BI', method: 'get', url: '/riegoguard/powerbi', upload: false,
     x: 185, y: 620, wires: [['rg-powerbi-config']]

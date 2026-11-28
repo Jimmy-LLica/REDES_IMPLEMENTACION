@@ -26,7 +26,7 @@ La vista inicial **Redes** permite registrar observaciones Normal, Corte y Recup
 2. Comprueba LoRaWAN y MQTT. Observa un uplink OTAA y usa la suscripción del panel para confirmar los eventos de aplicación. Detén solo Gateway Bridge. MQTT puede seguir conectado aunque los uplinks venzan. Restablece el gateway y compara FCnt. En una segunda prueba detén Mosquitto y observa el cambio de sesión.
 3. Compara SF7 y SF12 con el cálculo de tiempo en aire. La tabla muestra el SF que llegó de ChirpStack y el ToA calculado para esa trama. RSSI y SNR son simulados. El cálculo manual de SF no cambia los valores de los nodos.
 
-**Analítica** abre con un resumen de la central alimentado por la telemetría aceptada. Para mostrar además el informe de Microsoft usa un enlace de Power BI Service en `RG_POWERBI_EMBED_URL`. La autoría y el archivo PBIP siguen disponibles. [Configurar Power BI en el VPS](VPS-WEB.md#mostrar-power-bi-dentro-de-riegoguard)
+En **Analítica**, los gráficos del portal consultan el histórico de PostgreSQL por parcela y por periodo. Incluyen paquetes por origen, evolución de RSSI, SNR y latencia, entrega estimada por FCnt, distribución de SF y tiempo en aire. También muestran el volumen, las muestras en banda y la comparación de calibración. Para mostrar además el informe de Microsoft usa un enlace de Power BI Service en `RG_POWERBI_EMBED_URL`. La autoría y el archivo PBIP siguen disponibles. [Configurar Power BI en el VPS](VPS-WEB.md#enlace-opcional-de-power-bi-service)
 
 ## Suelos y control
 

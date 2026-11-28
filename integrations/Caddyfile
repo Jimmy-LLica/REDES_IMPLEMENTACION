@@ -52,7 +52,7 @@ https://{$RG_PUBLIC_HOST} {
 			}
 			@panel {
 				method GET HEAD
-				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/powerbi
+				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/analitica /riegoguard/powerbi
 			}
 			@order {
 				method POST

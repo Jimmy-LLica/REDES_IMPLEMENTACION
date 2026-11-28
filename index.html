@@ -276,7 +276,34 @@
       </section>
 
       <section id="report" aria-labelledby="report-title" hidden>
-        <div class="page-heading"><div><h1 id="report-title">Analítica de RiegoGuard</h1><p>Datos acumulados de las parcelas y del enlace LoRaWAN.</p></div></div>
+                <div class="page-heading"><div><h1 id="report-title">Analítica de RiegoGuard</h1><p>Series históricas de redes, riego y sensores.</p></div></div>
+        <div class="card analytics-controls">
+          <label for="analytics-hours">Periodo</label><select id="analytics-hours"><option value="1">Última hora</option><option value="24" selected>Últimas 24 horas</option><option value="168">Últimos 7 días</option></select>
+          <label for="analytics-farm">Parcela</label><select id="analytics-farm"><option value="all">Todas</option><option value="tacna-centro">Tacna Centro</option><option value="tacna-norte">Tacna Norte</option><option value="tacna-sur">Tacna Sur</option><option value="tacna-este">Tacna Este</option></select>
+          <button type="button" id="analytics-refresh" class="button outline">Actualizar</button>
+          <p id="analytics-status" role="status">Consultando el histórico…</p>
+        </div>
+        <div class="analytics-grid">
+          <article class="card analytics-wide" aria-labelledby="analytics-timeseries">
+            <div class="card-heading analytics-heading">
+              <div><h2 id="analytics-timeseries">Evolución del enlace</h2><p>Promedios por intervalo. Los cortes de la serie indican periodos sin muestras.</p></div>
+              <select id="analytics-metric" aria-label="Métrica en el tiempo"><option value="rssi">RSSI · dBm</option><option value="snr">SNR · dB</option><option value="latency">Latencia · ms</option><option value="traffic">Paquetes por fuente</option></select>
+            </div>
+            <canvas id="analytics-series" aria-describedby="analytics-chart-values" aria-label="Serie temporal del enlace" hidden></canvas>
+            <p id="analytics-series-empty" class="analytics-empty">Esperando datos.</p>
+            <div class="analytics-scrubber" id="analytics-scrubber" hidden>
+              <label for="analytics-point">Consultar intervalo</label><input type="range" id="analytics-point" min="0" max="0" step="1">
+              <p id="analytics-chart-values"></p>
+            </div>
+          </article>
+          <article class="card"><h2>Paquetes por fuente</h2><div id="analytics-traffic"></div></article>
+          <article class="card"><h2>Entrega estimada LoRaWAN</h2><div id="analytics-pdr"></div><p class="network-note">Se calcula con los paquetes recibidos y los huecos observados de FCnt.</p></article>
+          <article class="card"><h2>Tramas por factor de dispersión</h2><div id="analytics-sf"></div></article>
+          <article class="card"><h2>Tiempo en aire por SF</h2><div id="analytics-toa"></div><p class="network-note">Promedio calculado sobre las tramas LoRaWAN recibidas.</p></article>
+          <article class="card"><h2>Agua aplicada por parcela</h2><div id="analytics-water"></div></article>
+          <article class="card"><h2>Sondas válidas y humedad en banda</h2><div id="analytics-band"></div><p class="network-note">Porcentaje de lecturas del periodo. La barra de sondas representa lecturas válidas del total observado.</p></article>
+          <article class="card analytics-wide"><h2>Lectura sin calibrar y humedad calibrada</h2><div id="analytics-soil"></div><p class="network-note">El índice ADC invertido y la humedad VWC se expresan en escalas de 0 a 100. Se comparan las mismas muestras.</p></article>
+        </div>
         <div class="card network-readings">
           <div class="card-heading"><div><h2>Resumen de la central</h2><p id="report-storage"></p></div></div>
           <div class="table-scroll"><table class="network-table">
@@ -285,8 +312,9 @@
           </table></div>
           <p class="network-note">La entrega es una estimación por FCnt. Los litros corresponden a intervalos observados con la válvula abierta.</p>
         </div>
-        <div class="card report-card">
-          <div class="card-heading"><h2>Power BI Service</h2><a class="button outline" id="report-open" target="_blank" rel="noopener noreferrer" hidden>Abrir en Power BI</a></div>
+        <details class="card report-card" id="report-powerbi" hidden>
+          <summary>Informe de Power BI vinculado</summary>
+
           <p id="report-status" role="status">Informe externo pendiente de vincular.</p>
           <iframe id="report-frame" title="Informe Power BI de RiegoGuard" allowfullscreen hidden></iframe>
           <details id="report-link-settings" class="network-test" hidden>
@@ -298,7 +326,7 @@
               <span id="report-feedback" role="status"></span>
             </form>
           </details>
-        </div>
+        </details>
       </section>
 
       <section id="experiment" aria-labelledby="experiment-title" hidden>
@@ -324,6 +352,7 @@
   <script src="app/telemetria.js"></script>
   <script src="app/lorawan.js"></script>
   <script src="app/parcela3d.js"></script>
+  <script src="app/graficos.js"></script>
   <script src="app/panel.js"></script>
 </body>
 </html>
