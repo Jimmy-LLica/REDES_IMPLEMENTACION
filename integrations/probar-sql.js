@@ -18,7 +18,8 @@ async function run() {
   const service = create({ root, pool, interval: 60000 });
   try {
     for (const file of ['001-esquema.sql','002-dimensiones.sql']) await pool.query(await fs.readFile(path.join(__dirname,'sql',file),'utf8'));
-    const ts = Date.now(); const boot = 'sql-test-' + crypto.randomBytes(4).toString('hex');
+    // Las lecturas de la prueba histórica deben preceder al final de la consulta.
+    const ts = Date.now() - 2000; const boot = 'sql-test-' + crypto.randomBytes(4).toString('hex');
     const raw = agro.TYPES.flatMap(t => Array(4).fill(agro.rawFor(agro.PROFILES[t].lower, t)));
     const input = { v:3, farm:'tacna-centro',boot,seq:1,sampledAt:ts,raw,valve:1,flow:12,pressure:1.8,air:{temperature:24,humidity:55} };
     const centro = telemetry.accept({},input,'wokwi',ts,model.CONFIG).packet;
@@ -58,7 +59,7 @@ async function run() {
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);
     for (const view of ['bi_operacion','bi_calibracion','bi_red','bi_tiempo_banda']) await pool.query('SELECT * FROM '+view+' LIMIT 1');
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM timescaledb_information.hypertables WHERE hypertable_name LIKE 'fact_%'")).rows[0].n,4);
-    console.log('SQL OK: 16 lecturas, transacción, evento, reintento sin duplicados, cuatro vistas y cuatro hypertables.');
+    console.log('SQL OK: 16 lecturas, eventos, reintento sin duplicados, cuatro vistas, cuatro hypertables y analítica filtrada.');
   } finally {await service.close();}
 }
 run().catch(error=>{console.error(error.message);process.exitCode=1;});
