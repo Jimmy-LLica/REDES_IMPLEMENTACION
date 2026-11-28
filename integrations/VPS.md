@@ -105,7 +105,8 @@ ssh-keygen -t ed25519 -f $deployKey -C 'riegoguard-actions'
 Si usas esta clave con el workflow, deja vacía la frase de paso al crearla para que GitHub Actions pueda autenticar sin intervención. Si el archivo ya existe, conserva la clave o elige otro nombre. Con tu cuenta administradora SSH habitual, instala la clave pública para `deploy`. El comando supone que esa cuenta se llama `deploy` y su casa es `/home/deploy`. Después verifica el acceso por la nueva clave. Para tu túnel personal usa tu identidad SSH habitual o una clave personal autorizada en el VPS.
 
 ```powershell
-Get-Content "$deployKey.pub" | ssh -p $vpsPort $adminSsh "sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && tr -d '\r' | sudo -u deploy tee -a /home/deploy/.ssh/authorized_keys >/dev/null && sudo chmod 600 /home/deploy/.ssh/authorized_keys"
+scp -P $vpsPort "$deployKey.pub" "${adminSsh}:riegoguard-actions.pub"
+ssh -t -p $vpsPort $adminSsh "sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && tr -d '\r' < riegoguard-actions.pub | sudo -u deploy tee -a /home/deploy/.ssh/authorized_keys >/dev/null && sudo chmod 600 /home/deploy/.ssh/authorized_keys"
 ssh -i $deployKey -o IdentitiesOnly=yes -p $vpsPort "${vpsUser}@${vpsHost}" "docker info --format '{{.ServerVersion}}'"
 ```
 
@@ -205,7 +206,7 @@ Si ya existe una simulación LWN configurada, detenla antes de volver a aprovisi
 
 ## 7. Conectar Wokwi, Packet Tracer y Power BI Desktop
 
-Abre la carpeta `wokwi` con `code ./wokwi`. Activa tu licencia de Wokwi para VS Code y ejecuta **Wokwi: Start Simulator** en la paleta de comandos. El repositorio incluye el firmware y el chip WASM. Revisa que Tacna Centro figure vigente y que su contador avance. El acceso a `host.wokwi.internal` necesita un gateway Wokwi con acceso al equipo local. [Wokwi para VS Code](https://docs.wokwi.com/vscode/getting-started) · [Red Wi-Fi de Wokwi](https://docs.wokwi.com/guides/esp32-wifi)
+Abre la carpeta `wokwi` con `code ./wokwi`. Activa tu licencia de Wokwi para VS Code y ejecuta **Wokwi: Start Simulator** en la paleta de comandos. El repositorio incluye el firmware y el chip WASM. La extensión incluye el gateway privado que conecta `host.wokwi.internal` a tu PC. Mantén visible la pestaña de simulación y revisa que Tacna Centro figure vigente y que su contador avance. [Wokwi para VS Code](https://docs.wokwi.com/vscode/getting-started) · [Gateway integrado](https://docs.wokwi.com/vscode/project-config#iot-gateway-esp32-wifi)
 
 Para probar Cisco, abre `packet-tracer/RiegoGuard-Red.pkt` en **Realtime**. Ejecuta los programas de Norte, Sur y la pasarela. Detén temporalmente LWN si ya está enviando datos para Norte y Sur y espera hasta que venzan sus muestras. Abre la Central y comprueba que aparezca la fuente Packet Tracer con HTTP 200. Cuando completes la prueba, vuelve a iniciar LWN.
 
