@@ -291,3 +291,6 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .farm-card details { margin: 12px 0; font-size: 12px; }
 .farm-card summary { cursor: pointer; color: #245c49; }
 #scene-farm { max-width: 230px; padding: 8px; border: 1px solid #c8d8ce; border-radius: 6px; background: white; }
+.report-card { overflow: hidden; }
+.report-card p { padding: 20px; }
+.report-card iframe { display: block; width: 100%; height: max(620px, 76vh); border: 0; }

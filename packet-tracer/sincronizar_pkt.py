@@ -2,13 +2,22 @@
 Requiere pkt_core (el entorno work/pkt-tools ya lo incluye en este equipo).
 """
 import argparse
+import json
+import os
 from pathlib import Path
 import re
 from xml.etree import ElementTree as ET
 from pkt_core import decode, encode
 
-def update(source: Path, output: Path):
+def update(source: Path, output: Path, endpoint=None, key=None):
     here = Path(__file__).resolve().parent
+    gateway = (here / 'pasarela.js').read_text(encoding='utf-8')
+    if endpoint:
+        if not endpoint.startswith('https://') or not key:
+            raise ValueError('La pasarela remota requiere HTTPS y una clave de telemetría')
+        gateway = gateway.replace('var endpoint = "http://127.0.0.1:1880/riegoguard/red";',
+                                  'var endpoint = ' + json.dumps(endpoint) + ';')
+        gateway = gateway.replace('var accessKey = "";', 'var accessKey = ' + json.dumps(key) + ';')
     original = decode(source)
     root = ET.fromstring(original.xml)
     changed = set()
@@ -17,8 +26,7 @@ def update(source: Path, output: Path):
         for text in engine.findall('.//FILE_CONTENT/TEXT'):
             value = text.text or ''
             if name == 'PASARELA-NODERED' and 'RealHTTPClient' in value and 'var endpoint' in value:
-                # El destino localhost funciona tanto en PC como a través del túnel SSH al VPS.
-                text.text = (here / 'pasarela.js').read_text(encoding='utf-8')
+                text.text = gateway
                 changed.add(name)
             elif name.startswith('PARCELA-') and 'profile' in value and 'HTTPServer.route' in value:
                 match = re.search(r'var\s+profile\s*=\s*(\{[^;]+\})\s*;', value)
@@ -41,4 +49,4 @@ if __name__ == '__main__':
     args = parser.parse_args()
     if args.origen.resolve() == args.destino.resolve():
         parser.error('Usa una salida distinta y conserva una copia del original')
-    update(args.origen, args.destino)
+    update(args.origen, args.destino, os.getenv('RG_PACKET_TRACER_ENDPOINT'), os.getenv('RG_PACKET_TRACER_KEY'))

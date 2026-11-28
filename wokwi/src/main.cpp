@@ -7,8 +7,14 @@
 #include <cmath>
 #include <esp_system.h>
 
-// Usa el mismo puerto que muestra Iniciar-Node-RED.cmd.
+#if __has_include("riegoguard_vps.h")
+#include "riegoguard_vps.h"
+#include <WiFiClientSecure.h>
+#include <time.h>
+WiFiClientSecure secureClient;
+#else
 constexpr char endpoint[] = "http://host.wokwi.internal:1880/riegoguard/esp32";
+#endif
 constexpr char farm[] = "tacna-centro";
 constexpr uint8_t valves[] = {16, 17, 18, 19};
 constexpr uint8_t soilPins[] = {32, 33, 36, 39};
@@ -106,9 +112,16 @@ void exchange() {
            farm, static_cast<unsigned long>(sessionId), bootEpoch, static_cast<unsigned long>(++sequence), sampled,
            confirmedValve(), flow, pressure, raw, temp, rh);
 
-  WiFiClient client;
   HTTPClient request;
+#ifdef RIEGOGUARD_VPS
+  if (time(nullptr) < 1700000000) return;
+  if (!request.begin(secureClient, endpoint)) return;
+  request.setReuse(true);
+  request.addHeader("X-RiegoGuard-Key", accessKey);
+#else
+  WiFiClient client;
   if (!request.begin(client, endpoint)) return;
+#endif
   request.setConnectTimeout(600);
   request.setTimeout(650);
   request.addHeader("Content-Type", "application/json");
@@ -153,6 +166,11 @@ void setup() {
   sessionId = esp_random();
   dht.setup(airPin, DHTesp::DHT22);
   WiFi.mode(WIFI_STA);
+#ifdef RIEGOGUARD_VPS
+  secureClient.setCACert(rootCertificate);
+  secureClient.setHandshakeTimeout(2);
+  configTime(0, 0, "time.cloudflare.com", "pool.ntp.org");
+#endif
   WiFi.setAutoReconnect(true);
   WiFi.begin("Wokwi-GUEST", "", 6);
   Serial.println("RiegoGuard ESP32 · Conectando a Wokwi-GUEST");

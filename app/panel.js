@@ -30,7 +30,8 @@
   let lastGood = -Infinity;
   let polling = false;
   let busy = false;
-  const viewIds = ['simulation', 'parcel3d', 'integration', 'central', 'experiment'];
+  const viewIds = ['simulation', 'parcel3d', 'integration', 'central', 'experiment', 'report'];
+  const webPortal = serverMode && location.protocol === 'https:';
   const actionLabels = {
     start: 'Iniciar riego', next: 'Siguiente turno', stop: 'Detener riego', reset: 'Reiniciar',
     mode: 'Cambiar estrategia', fault: 'Cambiar condición', online: 'Cambiar enlace de eventos', source: 'Cambiar fuente'
@@ -125,6 +126,28 @@
     send(current.running ? readyForNext ? 'next' : 'stop' : 'start');
   }
 
+  async function loadPowerBi() {
+    const frame = find('report-frame');
+    if (frame.getAttribute('src')) return;
+    set('report-status', 'Cargando informe…');
+    try {
+      const response = await fetch('/riegoguard/powerbi', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('No se pudo consultar el informe.');
+      const { embedUrl } = await response.json();
+      if (!embedUrl) {
+        set('report-status', 'El informe aparecerá aquí cuando un administrador configure el informe publicado en Power BI.');
+        return;
+      }
+      frame.src = embedUrl;
+      frame.hidden = false;
+      find('report-open').href = embedUrl;
+      find('report-open').hidden = false;
+      find('report-status').hidden = true;
+    } catch {
+      set('report-status', 'No se pudo cargar la configuración del informe. Vuelve a abrir esta vista.');
+    }
+  }
+
   function showView(view) {
     activeView = view;
     for (const id of viewIds) find(id).hidden = id !== view;
@@ -140,6 +163,7 @@
       });
     }
     scene?.visibility(view === 'parcel3d');
+    if (view === 'report' && serverMode) loadPowerBi();
     render(current);
     window.scrollTo(0, 0);
   }
@@ -521,10 +545,13 @@
   const requestedView = new URL(location.href).searchParams.get('view');
   if (viewIds.includes(requestedView)) showView(requestedView);
   if (serverMode) {
-    find('native-link').hidden = false;
+    find('native-link').hidden = webPortal;
+    find('report-link').hidden = false;
+    find('simulator-downloads').hidden = !webPortal;
+    find('editor-link').hidden = webPortal;
     const base = new URL(document.baseURI);
     const port = base.port || (base.protocol === 'https:' ? '443' : '80');
-    set('esp-endpoint', 'POST http://host.wokwi.internal:' + port + '/riegoguard/esp32');
+    set('esp-endpoint', 'POST ' + (webPortal ? base.origin : 'http://host.wokwi.internal:' + port) + '/riegoguard/esp32');
     refresh();
     setInterval(refresh, 500);
   } else {

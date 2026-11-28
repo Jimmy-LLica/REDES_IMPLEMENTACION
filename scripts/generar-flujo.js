@@ -73,6 +73,15 @@ const nodes = [
   ...entry('rg-network-http', 'POST · parcelas Packet Tracer', 'post', '/riegoguard/red', 'red-http', 455),
   ...entry('rg-central-http', 'GET · datos centralizados', 'get', '/riegoguard/central', 'central-http', 500),
   ...entry('rg-network-status-http', 'POST · diagnóstico Packet Tracer', 'post', '/riegoguard/red/diagnostico', 'red-status-http', 535),
+  editorNode('rg-powerbi-http', 'http in', {
+    name: 'GET · informe Power BI', method: 'get', url: '/riegoguard/powerbi', upload: false,
+    x: 185, y: 620, wires: [['rg-powerbi-config']]
+  }),
+  editorNode('rg-powerbi-config', 'function', {
+    name: 'URL del informe publicado', outputs: 1, x: 465, y: 620,
+    func: 'msg.payload = { embedUrl: global.get("powerBiEmbedUrl") || null }; msg.headers = { "Cache-Control": "no-store" }; return msg;',
+    wires: [['rg-http-response']]
+  }),
   editorNode('rg-panel-http', 'http in', {
     name: 'GET · panel 2D / 3D', method: 'get', url: '/riegoguard/panel', upload: false,
     x: 185, y: 570, wires: [['rg-panel-html']]

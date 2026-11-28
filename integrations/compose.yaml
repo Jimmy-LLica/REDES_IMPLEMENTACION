@@ -79,11 +79,30 @@ services:
       RG_MQTT_PORT: 1883
       RG_DATABASE_URL: postgres://riegoguard:${RG_DB_PASSWORD}@postgres:5432/riegoguard
       RG_DATA_DIR: /data
+      RG_POWERBI_EMBED_URL: ${RG_POWERBI_EMBED_URL:-}
     ports: ["127.0.0.1:1880:1880"]
     volumes: ["nodered-data:/data"]
+  portal:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    profiles: [web]
+    depends_on: [node-red]
+    ports: ["80:80", "443:443"]
+    environment:
+      RG_PUBLIC_HOST: ${RG_PUBLIC_HOST:-}
+      RG_PORTAL_HASH: ${RG_PORTAL_HASH:-}
+      RG_WOKWI_KEY: ${RG_WOKWI_KEY:-}
+      RG_PACKET_TRACER_KEY: ${RG_PACKET_TRACER_KEY:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${RG_DOWNLOAD_DIR:-./descargas}:/srv/descargas:ro
+      - caddy-data:/data
+      - caddy-config:/config
 volumes:
   sql-data:
   redis-data:
   mqtt-data:
   lwn-data:
   nodered-data:
+  caddy-data:
+  caddy-config:

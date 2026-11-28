@@ -33,6 +33,15 @@ jobs:
         run: |
           node integrations/preparar.js
           docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps config --quiet
+      - name: Validar el portal HTTPS
+        env:
+          RG_PUBLIC_HOST: riegoguard.example.com
+          RG_WOKWI_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+          RG_PACKET_TRACER_KEY: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
+        run: |
+          export RG_PORTAL_HASH="$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext clave-efimera-ci)"
+          docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web config --quiet
+          docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web run --rm --no-deps --entrypoint caddy portal validate --config /etc/caddy/Caddyfile --adapter caddyfile
       - name: Probar PostgreSQL y TimescaleDB reales
         env:
           RG_DATABASE_URL: postgres://riegoguard:riegoguard-ci-efimero@127.0.0.1:5432/riegoguard

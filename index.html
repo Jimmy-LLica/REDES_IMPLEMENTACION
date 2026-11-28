@@ -47,6 +47,7 @@
         <button class="nav-button" data-view="integration"><svg><use href="#i-chip"/></svg> Enlace ESP32</button>
         <button class="nav-button" data-view="central"><svg><use href="#i-activity"/></svg> Central de parcelas</button>
         <button class="nav-button" data-view="experiment"><svg><use href="#i-chart"/></svg> Comparativa E4</button>
+        <button class="nav-button" data-view="report" id="report-link" hidden><svg><use href="#i-chart"/></svg> Power BI</button>
         <a class="nav-button" id="native-link" href="/riego/medidores" target="_top" hidden><svg><use href="#i-gauge"/></svg> Medidores</a>
       </nav>
       <div class="sidebar-end">
@@ -178,6 +179,10 @@
               <div><dt>Órdenes recibidas</dt><dd id="action-count">—</dd></div><div><dt>Última orden</dt><dd id="last-action">—</dd></div>
             </dl>
             <div class="integration-links" id="integration-links" hidden><a id="editor-link" href="/" target="_top">Abrir editor <svg><use href="#i-arrow"/></svg></a><a id="state-link" href="/riegoguard/estado" target="_top">Ver estado JSON <svg><use href="#i-arrow"/></svg></a></div>
+            <div class="integration-links" id="simulator-downloads" hidden>
+              <a href="/descargas/RiegoGuard-Wokwi.zip" download>Descargar proyecto Wokwi <svg><use href="#i-download"/></svg></a>
+              <a href="/descargas/RiegoGuard-Red.pkt" download>Descargar topología Cisco <svg><use href="#i-download"/></svg></a>
+            </div>
           </section>
         </div>
       </section>
@@ -196,6 +201,16 @@
         <div class="card method"><div><h2>Histórico SQL</h2><p id="storage-status">Esperando el estado de la base de datos.</p></div></div>
         <div class="card method"><svg><use href="#i-wifi"/></svg><div><h2>Enlace de Packet Tracer</h2><p id="packet-status">Esperando el diagnóstico de la pasarela.</p></div></div>
         <p class="central-note" id="central-note">Abre el panel desde Node-RED para recibir muestras de Wokwi y Packet Tracer.</p>
+      </section>
+
+      <section id="report" aria-labelledby="report-title" hidden>
+        <div class="page-heading"><div><h1 id="report-title">Power BI</h1></div>
+          <a class="button outline" id="report-open" target="_blank" rel="noopener noreferrer" hidden>Abrir en Power BI</a>
+        </div>
+        <div class="card report-card">
+          <p id="report-status" role="status">Cargando informe…</p>
+          <iframe id="report-frame" title="Informe Power BI de RiegoGuard" allowfullscreen hidden></iframe>
+        </div>
       </section>
 
       <section id="experiment" aria-labelledby="experiment-title" hidden>

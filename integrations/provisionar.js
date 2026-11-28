@@ -7,7 +7,7 @@ const lora = require('../app/lorawan');
 const gatewayId = '70b3d57ed006fc00';
 
 function devices() {
-  const keysFile = path.join(__dirname, 'claves-nodos.local.json');
+  const keysFile = process.env.RG_CHIRPSTACK_KEYS_FILE || path.join(__dirname, 'claves-nodos.local.json');
   const keys = fs.existsSync(keysFile) ? JSON.parse(fs.readFileSync(keysFile)) : {};
   const result = Object.entries(lora.DEVICES).map(([devEui, farm], i) => {
     keys[devEui] ||= crypto.randomBytes(16).toString('hex');
@@ -32,13 +32,16 @@ async function provision({ token = process.env.RG_CHIRPSTACK_TOKEN, request = fe
   if (!token) throw new Error('Crea una API key de administrador en ChirpStack y define RG_CHIRPSTACK_TOKEN. Consulta GUIA.md.');
   const call = async (base, route, body) => {
     const response = await request(base + route, { method: body ? 'POST' : 'GET',
-      headers: { 'Content-Type': 'application/json', 'Grpc-Metadata-Authorization': 'Bearer ' + token },
+      headers: { 'Content-Type': 'application/json',
+        ...(base === chirpstackBase ? { 'Grpc-Metadata-Authorization': 'Bearer ' + token } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(route + ' HTTP ' + response.status + ' ' + (await response.text()).slice(0, 180));
     return response.json();
   };
-  const api = (route, body) => call('http://127.0.0.1:8090/api', route, body);
-  const lwn = (route, body) => call('http://127.0.0.1:8000/api', route, body);
+  const chirpstackBase = process.env.RG_CHIRPSTACK_API || 'http://127.0.0.1:8090/api';
+  const lwnBase = process.env.RG_LWN_API || 'http://127.0.0.1:8000/api';
+  const api = (route, body) => call(chirpstackBase, route, body);
+  const lwn = (route, body) => call(lwnBase, route, body);
   if (await lwn('/status')) await lwn('/stop');
   const ensure = async (route, name, key, value) => {
     const existing = await api(route + '?limit=100' + (value.tenantId ? '&tenantId=' + encodeURIComponent(value.tenantId) : ''));

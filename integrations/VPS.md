@@ -1,5 +1,7 @@
 # Despliegue automático desde GitHub en tu VPS
 
+Para abrir RiegoGuard y Power BI en el navegador y conectar los simuladores directamente por HTTPS, sigue [Acceso web sin túnel](VPS-WEB.md). Esta guía conserva el procedimiento de administración por túnel SSH.
+
 Este procedimiento deja Docker en el VPS y Wokwi, Cisco Packet Tracer y Power BI Desktop en tu PC. El flujo de GitHub Actions ya está en `.github/workflows/desplegar-vps.yml`. Al subir cambios a `main`, primero ejecuta pruebas y valida Compose; si habilitas el despliegue, publica esa versión por SSH, construye los contenedores, aplica las migraciones y comprueba Node-RED. Si falla su comprobación de salud, intenta recuperar la versión anterior.
 
 ## 1. Preparar el VPS una vez

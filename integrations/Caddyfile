@@ -1,0 +1,67 @@
+{$RG_PUBLIC_HOST} {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+		}
+	}
+	encode zstd gzip
+	header {
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+	}
+
+	@wokwi {
+		method POST
+		path /riegoguard/esp32
+		header X-RiegoGuard-Key {$RG_WOKWI_KEY}
+	}
+	@packetTracer {
+		method POST
+		path /riegoguard/red /riegoguard/red/diagnostico
+		header X-RiegoGuard-Key {$RG_PACKET_TRACER_KEY}
+	}
+	handle @wokwi {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy node-red:1880
+	}
+	handle @packetTracer {
+		request_body {
+			max_size 16KB
+		}
+		reverse_proxy node-red:1880
+	}
+
+	handle {
+		basic_auth {
+			operador {$RG_PORTAL_HASH}
+		}
+		route {
+			redir / /riegoguard/panel 302
+			@downloads {
+				method GET HEAD
+				path /descargas/RiegoGuard-Wokwi.zip /descargas/RiegoGuard-Red.pkt
+			}
+			handle @downloads {
+				uri strip_prefix /descargas
+				root * /srv/descargas
+				header Cache-Control private,no-store
+				file_server
+			}
+			@panel {
+				method GET HEAD
+				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/powerbi
+			}
+			@order {
+				method POST
+				path /riegoguard/orden
+				header Content-Type application/json
+				header Origin https://{$RG_PUBLIC_HOST}
+			}
+			reverse_proxy @panel node-red:1880
+			reverse_proxy @order node-red:1880
+			respond 404
+		}
+	}
+}

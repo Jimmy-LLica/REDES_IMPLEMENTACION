@@ -1,5 +1,6 @@
 // Pasarela RiegoGuard - Cisco Packet Tracer 9.0.1
 var endpoint = "http://127.0.0.1:1880/riegoguard/red";
+var accessKey = "";
 var farms = [
     { id: "tacna-norte", url: "http://10.40.10.10/telemetria", route: "esperando", virtualStatus: 0, postStatus: 0 },
     { id: "tacna-sur", url: "http://10.40.20.10/telemetria", route: "esperando", virtualStatus: 0, postStatus: 0 }
@@ -19,6 +20,19 @@ function expire(client, started, now) {
     return true;
 }
 
+function postPacket(client, url, packet) {
+    if (accessKey) {
+        client.postWithHeader(url, JSON.stringify(packet), {
+            "Content-Type": "application/json",
+            "X-RiegoGuard-Key": accessKey
+        });
+    } else if (typeof client.post === "function") {
+        client.post(url, "data=" + encodeURIComponent(JSON.stringify(packet)));
+    } else if (typeof client.postWithHeader === "function") {
+        client.postWithHeader(url, packet);
+    }
+}
+
 function forward(index, farm, packet) {
     if (forwardClients[index]) return;
     try {
@@ -32,11 +46,7 @@ function forward(index, farm, packet) {
             Serial.println(">>> " + farm.id + " -> Node-RED HTTP " + status + " (sec " + packet.seq + ")");
             forwardClients[index] = null;
         };
-        if (typeof client.post === "function") {
-            client.post(endpoint, "data=" + encodeURIComponent(JSON.stringify(packet)));
-        } else if (typeof client.postWithHeader === "function") {
-            client.postWithHeader(endpoint, packet);
-        }
+        postPacket(client, endpoint, packet);
     } catch (e) {
         forwardClients[index] = null;
     }
@@ -93,11 +103,7 @@ function sendDiagnostic(now) {
             postNorte: farms[0].postStatus || 0, postSur: farms[1].postStatus || 0,
             errorNorte: farms[0].error || "", errorSur: farms[1].error || ""
         };
-        if (typeof diagClient.post === "function") {
-            diagClient.post(endpoint + "/diagnostico", "data=" + encodeURIComponent(JSON.stringify(payload)));
-        } else if (typeof diagClient.postWithHeader === "function") {
-            diagClient.postWithHeader(endpoint + "/diagnostico", payload);
-        }
+        postPacket(diagClient, endpoint + "/diagnostico", payload);
     } catch (e) { diagClient = null; }
 }
 
