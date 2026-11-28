@@ -3,6 +3,7 @@ node_modules
 **/node_modules
 context
 data
+descargas
 **/.env
 **/*.local.json
 **/.pio

@@ -17,4 +17,4 @@ data/
 *.local.json
 **/.pbi/
 wokwi/include/riegoguard_vps.h
-integrations/descargas/
+descargas/

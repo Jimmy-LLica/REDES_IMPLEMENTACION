@@ -1,69 +1,148 @@
-# RiegoGuard por navegador
+# Despliegue automático de RiegoGuard sin dominio propio
 
-Node-RED, ChirpStack, LWN-Simulator, Mosquitto y TimescaleDB corren en el VPS. Caddy sirve el panel por HTTPS. El operador entra desde un navegador y descarga las dos simulaciones preparadas para el dominio. El acceso habitual requiere el navegador, Wokwi para VS Code y Cisco Packet Tracer.
+El portal usa un nombre gratuito de sslip.io que contiene la IPv4 pública de tu VPS. Por ejemplo, si la IP fuera `203.0.113.20`, el nombre sería `203-0-113-20.sslip.io`. Esa IP es solo de ejemplo. Usa la IP que aparece en el panel de tu proveedor. El nombre funciona sin comprar un dominio ni crear registros DNS. Caddy obtiene y renueva el certificado HTTPS. [Cómo funciona sslip.io](https://sslip.io/) · [HTTPS automático de Caddy](https://caddyserver.com/docs/quick-starts/https)
 
-## Activar el portal
+Necesitas un VPS con **Ubuntu 24.04 LTS**, una **IPv4 pública que se mantenga estable**, acceso administrador desde la consola del proveedor y permiso para configurar el repositorio en GitHub. Node-RED, ChirpStack, LWN-Simulator, Mosquitto y TimescaleDB corren en Docker. En Windows solo abres el navegador y los simuladores que quieras usar.
 
-Instala Docker Engine y Compose desde la consola de tu proveedor siguiendo [el paso 1 de la guía](VPS.md). Configura un nombre DNS hacia la IP de tu VPS y permite HTTP y HTTPS (TCP 80 y 443) en su cortafuegos. Si ya hay otro proxy en esos puertos, reserva un dominio en ese proxy o libera los puertos antes de activar Caddy. [HTTPS automático de Caddy](https://caddyserver.com/docs/quick-starts/https)
+## 1. Instalar los requisitos en el VPS
 
-### Configurar GitHub Actions desde la consola del VPS
-
-Usa la cuenta de despliegue que tiene acceso a Docker y sustituye `HOST_SSH` por el nombre o IP al que GitHub se conectará. El host SSH puede ser distinto del dominio del panel. Si ya configuraste los cinco secretos de GitHub, reutilízalos.
+Abre la consola de tu proveedor. Instala los paquetes base y comprueba Docker.
 
 ```bash
-sudo apt-get install -y openssh-client openssl
+cat /etc/os-release
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl openssl openssh-client openssh-server python3 tar
+sudo systemctl enable --now ssh
+sudo docker version
+sudo docker compose version
+```
+
+Si el VPS es nuevo y Docker falta, instala Docker Engine y Compose. Si ya corre contenedores con otra distribución de Docker, conserva esa instalación y usa su complemento Compose. [Instalación oficial de Docker para Ubuntu](https://docs.docker.com/engine/install/ubuntu/)
+
+```bash
+sudo install -m 0755 -d /etc/apt/keyrings
+sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+sudo chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+sudo tee /etc/apt/sources.list.d/docker.sources >/dev/null <<EOF
+Types: deb
+URIs: https://download.docker.com/linux/ubuntu
+Suites: ${UBUNTU_CODENAME:-$VERSION_CODENAME}
+Components: stable
+Architectures: $(dpkg --print-architecture)
+Signed-By: /etc/apt/keyrings/docker.asc
+EOF
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+sudo systemctl enable --now docker
+```
+
+En el cortafuegos del proveedor permite TCP **80 y 443** para el portal y el puerto **SSH** que usará el runner de GitHub, normalmente 22. Comprueba los servicios que ya usan esos puertos con `sudo ss -ltnp`. Si Ubuntu ya usa UFW, aplica también `sudo ufw allow 80/tcp` y `sudo ufw allow 443/tcp`. El puerto SSH debe seguir permitido antes de cerrar tu sesión.
+
+```bash
+id deploy >/dev/null 2>&1 || sudo adduser --disabled-password --gecos "" deploy
+sudo usermod -aG docker deploy
 sudo -iu deploy
+```
+
+## 2. Configurar GitHub Actions una vez
+
+Los siguientes comandos se ejecutan como `deploy`. Si ya configuraste los secretos SSH, conserva esa cuenta y sus valores. Escribe la IPv4 pública y el puerto SSH cuando se soliciten.
+
+```bash
+docker info --format '{{.ServerVersion}}'
 umask 077
 mkdir -p ~/.ssh ~/riegoguard
 chmod 700 ~/.ssh
-ssh-keygen -t ed25519 -N '' -f ~/.ssh/riegoguard-actions -C riegoguard-actions
-cat ~/.ssh/riegoguard-actions.pub >> ~/.ssh/authorized_keys
+if [[ ! -f ~/.ssh/riegoguard-actions ]]; then
+  ssh-keygen -t ed25519 -N '' -f ~/.ssh/riegoguard-actions -C riegoguard-actions
+fi
+touch ~/.ssh/authorized_keys
+grep -qFx "$(cat ~/.ssh/riegoguard-actions.pub)" ~/.ssh/authorized_keys ||
+  cat ~/.ssh/riegoguard-actions.pub >> ~/.ssh/authorized_keys
 chmod 600 ~/.ssh/authorized_keys
+read -r -p 'IPv4 pública del VPS: ' VPS_IPV4
+read -r -p 'Puerto SSH [22]: ' VPS_SSH_PORT
+VPS_SSH_PORT=${VPS_SSH_PORT:-22}
+SSH_HOST_KEY_NAME=$VPS_IPV4
+if [[ $VPS_SSH_PORT != 22 ]]; then SSH_HOST_KEY_NAME="[$VPS_IPV4]:$VPS_SSH_PORT"; fi
+# Copia esta línea completa a VPS_KNOWN_HOSTS.
+printf '%s %s\n' "$SSH_HOST_KEY_NAME" "$(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
 # En el navegador, pega la salida completa como secreto VPS_SSH_KEY.
 cat ~/.ssh/riegoguard-actions
-# Para el puerto 22, esta salida es el secreto VPS_KNOWN_HOSTS.
-printf '%s %s\n' 'HOST_SSH' "$(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
 ```
 
-Si SSH usa otro puerto, cambia `HOST_SSH` en la última línea por `[HOST_SSH]:PUERTO`. En el navegador abre el repositorio y ve a **Settings → Secrets and variables → Actions**. Crea los secretos `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `VPS_HOST`, `VPS_USER` y `VPS_PORT`. En **Variables**, crea `RG_DEPLOY_ENABLED` con valor `true`. En el cortafuegos del proveedor, GitHub Actions debe poder llegar al puerto SSH. [Configurar secretos de GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+En el navegador abre **Settings → Secrets and variables → Actions → New repository secret** y carga estos valores. La clave privada va únicamente en el campo secreto. [Configurar secretos de GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 
-### Preparar dominio y claves
+| Secreto | Valor |
+| --- | --- |
+| `VPS_HOST` | IPv4 pública del VPS |
+| `VPS_USER` | `deploy` |
+| `VPS_PORT` | Puerto SSH, normalmente `22` |
+| `VPS_KNOWN_HOSTS` | Línea de la clave pública del servidor que imprimió `printf` |
+| `VPS_SSH_KEY` | Bloque completo de la clave privada que imprimió `cat` |
 
-En la consola del VPS, como el mismo usuario que usa GitHub Actions:
+## 3. Crear la URL y la contraseña del portal
+
+Sigue como `deploy` en la misma consola. Si abriste otra sesión, vuelve a asignar `VPS_IPV4` con la IP real. El bloque genera las claves una sola vez. Si ya existe una configuración de portal en `stack.env`, actualiza solo `RG_PUBLIC_HOST` con `nano ~/riegoguard/stack.env` y conserva las contraseñas y claves existentes.
 
 ```bash
+RG_PUBLIC_HOST="${VPS_IPV4//./-}.sslip.io"
+getent ahostsv4 "$RG_PUBLIC_HOST"
+printf 'URL del portal: https://%s/\n' "$RG_PUBLIC_HOST"
+```
+
+La salida de `getent` debe mostrar tu IPv4 real. Si coincide, ejecuta este bloque y escribe la contraseña del portal dos veces. El texto queda oculto.
+
+```bash
+(
+set -euo pipefail
 cd ~/riegoguard
 umask 077
+if [[ -f stack.env ]] && grep -q '^RG_PUBLIC_HOST=' stack.env; then
+  echo 'El portal ya está configurado. Edita RG_PUBLIC_HOST en stack.env para cambiar la URL.'
+  exit 1
+fi
 if [[ ! -f stack.env ]]; then
   printf 'RG_DB_PASSWORD=%s\nRG_API_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > stack.env
 fi
-read -r -p 'Dominio del panel, sin https://: ' RG_PUBLIC_HOST
-RG_PORTAL_HASH=$(docker run --rm -it caddy:2.10-alpine caddy hash-password | tr -d '\r' | grep -E '^\$2[aby]\$[0-9]{2}\$[./a-zA-Z0-9]{53}$')
-test -n "$RG_PORTAL_HASH" || { echo 'Repite la generación de la contraseña'; exit 1; }
+read -r -s -p 'Contraseña para operador: ' RG_PASSWORD
+printf '\n'
+read -r -s -p 'Repite la contraseña: ' RG_PASSWORD_REPEAT
+printf '\n'
+if [[ -z "$RG_PASSWORD" || "$RG_PASSWORD" != "$RG_PASSWORD_REPEAT" ]]; then
+  echo 'Las contraseñas no coinciden o están vacías.'
+  exit 1
+fi
+RG_PORTAL_HASH=$(printf '%s\n' "$RG_PASSWORD" | docker run --rm -i caddy:2.10-alpine caddy hash-password)
+unset RG_PASSWORD RG_PASSWORD_REPEAT
 RG_WOKWI_KEY=$(openssl rand -hex 32)
 RG_PACKET_TRACER_KEY=$(openssl rand -hex 32)
 printf '\nRG_PUBLIC_HOST=%s\nRG_PORTAL_HASH=\x27%s\x27\nRG_WOKWI_KEY=%s\nRG_PACKET_TRACER_KEY=%s\n' \
   "$RG_PUBLIC_HOST" "$RG_PORTAL_HASH" "$RG_WOKWI_KEY" "$RG_PACKET_TRACER_KEY" >> stack.env
 chmod 600 stack.env
-unset RG_PORTAL_HASH RG_WOKWI_KEY RG_PACKET_TRACER_KEY
+)
 ```
 
-Ejecuta el bloque una vez. El usuario del panel es `operador` y la contraseña es la que escribiste en `caddy hash-password`. Para cambiar valores edita `~/riegoguard/stack.env`. Tras configurar el dominio y las claves, abre GitHub → **Actions → RiegoGuard - pruebas y despliegue VPS → Run workflow** y selecciona `main`. El despliegue activa el perfil web y valida la configuración de Caddy. Abre `https://TU_DOMINIO/` y autentícate.
+## 4. Ejecutar el primer despliegue
 
-La entrada pública se limita al panel, sus operaciones, los enlaces de descarga autenticados y los POST de telemetría con clave de dispositivo. El editor de Node-RED, ChirpStack, LWN, MQTT y PostgreSQL conservan sus puertos internos.
+1. En **Settings → Secrets and variables → Actions → Variables**, crea `RG_DEPLOY_ENABLED` con el valor `true`. Si el entorno `production` exige revisores, cada despliegue también espera su autorización.
+2. En **Actions → RiegoGuard - pruebas y despliegue VPS → Run workflow**, selecciona `main`. Abre la ejecución y espera que **validar** y **desplegar** aparezcan en verde. La primera compilación puede tardar varios minutos.
+3. Abre el enlace que aparece como **Portal disponible** en el log. Usa el usuario `operador` y la contraseña del paso 3.
 
-## Preparar Wokwi y Packet Tracer
-
-En el VPS, después de activar el portal:
+Desde ese momento, cada push a `main` valida el código y, si pasa, actualiza el VPS, prepara los archivos de ambos simuladores, conserva las bases en sus volúmenes y comprueba la respuesta HTTPS. Si falla, abre el paso en rojo. Para revisar el VPS usa:
 
 ```bash
-cd ~/riegoguard/current
-bash integrations/preparar-simuladores-vps.sh
+cd ~/riegoguard/current/integrations
+docker compose --env-file ~/riegoguard/stack.env --profile vps --profile web ps
+docker compose --env-file ~/riegoguard/stack.env --profile vps --profile web logs --tail=80 portal node-red
 ```
 
-El script usa Docker para compilar el firmware con el dominio, la clave de Wokwi y el certificado raíz de Let's Encrypt. También prepara un `.pkt` que envía JSON por HTTPS con su propia clave. Vuelve a ejecutarlo tras cambiar el dominio, las claves o los simuladores. Los archivos incorporan las claves de telemetría y se sirven a través del acceso de operador.
+En el primer despliegue, si aún no se ha creado el enlace `current`, entra a `~/riegoguard/releases/SHA_DEL_WORKFLOW/integrations` y repite esos comandos. Si el fallo menciona el certificado, revisa que el nombre de sslip.io resuelva a tu IP y que el tráfico de Internet llegue a 80 y 443.
 
-En **Enlace ESP32**, descarga los proyectos preparados por el VPS.
+## 5. Abrir Wokwi y Packet Tracer
+
+En **Enlace ESP32**, descarga los proyectos que generó el despliegue. Cada archivo lleva la URL HTTPS y la clave de su propio simulador. Vuelve a descargarlos si cambia la IP del VPS o se rotan las claves.
 
 - **Wokwi.** Descomprime el ZIP, abre la carpeta en VS Code y ejecuta **Wokwi: Start Simulator**. El ZIP incluye el firmware y el chip personalizado que usa el circuito. Un enlace de wokwi.com exige crear y guardar allí un proyecto adaptado a su editor web. [Wokwi en VS Code](https://docs.wokwi.com/vscode/getting-started) · [Modelo del chip como WASM](https://docs.wokwi.com/guides/custom-chips-to-wasm)
 - **Packet Tracer.** Descarga el `.pkt` desde el panel y ábrelo con Packet Tracer 9.0.1. En Realtime ejecuta las estaciones Norte y Sur y la pasarela PASARELA-NODERED. En el cliente permite el acceso HTTP externo si Cisco lo solicita. El enlace del portal entrega el archivo y Cisco ejecuta la topología en tu PC. [Descarga e instalación de Packet Tracer](https://www.netacad.com/resources/lab-downloads)

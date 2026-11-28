@@ -95,7 +95,7 @@ services:
       RG_PACKET_TRACER_KEY: ${RG_PACKET_TRACER_KEY:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ${RG_DOWNLOAD_DIR:-./descargas}:/srv/descargas:ro
+      - ${RG_DOWNLOAD_DIR:-../descargas}:/srv/descargas:ro
       - caddy-data:/data
       - caddy-config:/config
 volumes:
