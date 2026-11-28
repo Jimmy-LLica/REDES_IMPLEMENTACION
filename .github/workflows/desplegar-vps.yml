@@ -29,6 +29,8 @@ jobs:
           bash -n integrations/actualizar-vps.sh
           bash -n integrations/instalar-vps.sh
           bash -n integrations/desplegar.sh
+          bash -n integrations/portal-vps.sh
+          bash -n integrations/preparar-simuladores-vps.sh
           node --version
           npm test
           npm run build
@@ -38,13 +40,26 @@ jobs:
           docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps config --quiet
       - name: Validar el portal HTTPS
         env:
-          RG_PUBLIC_HOST: riegoguard.example.com
+          RG_PUBLIC_HOST: 203.0.113.27
+          RG_PUBLIC_PORT: 8443
           RG_WOKWI_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
           RG_PACKET_TRACER_KEY: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
         run: |
+          source integrations/portal-vps.sh
+          export RG_TLS_DIR="$(mktemp -d)"
+          portal_certificado "$RG_PUBLIC_HOST" "$RG_TLS_DIR"
           export RG_PORTAL_HASH="$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext clave-efimera-ci)"
-          docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web config --quiet
-          docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web run --rm --no-deps --entrypoint caddy portal validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" run --rm --no-deps --entrypoint caddy portal validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          "${compose[@]}" run --detach --no-deps --service-ports --name rg-ci-portal portal
+          trap 'docker rm -f rg-ci-portal >/dev/null' EXIT
+          sitio="https://$RG_PUBLIC_HOST:$RG_PUBLIC_PORT"
+          cert="$RG_TLS_DIR/RiegoGuard-CA.crt"
+          tls=(--noproxy '*' --cacert "$cert" --connect-to "$RG_PUBLIC_HOST:$RG_PUBLIC_PORT:127.0.0.1:$RG_PUBLIC_PORT")
+          curl "${tls[@]}" --retry 5 --retry-connrefused --silent --show-error --output /dev/null "$sitio/"
+          test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/riegoguard/panel")" = 401
+          test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -o /dev/null -w '%{http_code}' "$sitio/")" = 302
       - name: Probar PostgreSQL y TimescaleDB reales
         env:
           RG_DATABASE_URL: postgres://riegoguard:riegoguard-ci-efimero@127.0.0.1:5432/riegoguard

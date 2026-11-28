@@ -21,7 +21,11 @@ if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo 'GitHub no devolvió un commit válido para main.' >&2
   exit 1
 fi
-if [[ "$(readlink "$root/current" || true)" == "$root/releases/$sha" ]]; then
+if [[ "$(readlink "$root/current" || true)" == "$root/releases/$sha" &&
+      -f "$root/stack.env" && -f "$root/config-activa.sha256" ]] &&
+   [[ "$(sha256sum < "$root/stack.env")" == "$(< "$root/config-activa.sha256")" ]] &&
+   { ! grep -q '^RG_PUBLIC_HOST=.' "$root/stack.env" ||
+     openssl x509 -in "$root/tls/server.crt" -noout -checkend 2592000 >/dev/null 2>&1; }; then
   exit 0
 fi
 

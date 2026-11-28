@@ -1,9 +1,10 @@
-{$RG_PUBLIC_HOST} {
-	tls {
-		issuer acme {
-			dir https://acme-v02.api.letsencrypt.org/directory
-		}
-	}
+{
+	auto_https disable_redirects
+	default_sni {$RG_PUBLIC_HOST}
+}
+
+https://{$RG_PUBLIC_HOST} {
+	tls /etc/caddy/riegoguard.crt /etc/caddy/riegoguard.key
 	encode zstd gzip
 	header {
 		Referrer-Policy no-referrer
@@ -57,7 +58,7 @@
 				method POST
 				path /riegoguard/orden
 				header Content-Type application/json
-				header Origin https://{$RG_PUBLIC_HOST}
+				header Origin https://{$RG_PUBLIC_HOST}:{$RG_PUBLIC_PORT}
 			}
 			reverse_proxy @panel node-red:1880
 			reverse_proxy @order node-red:1880

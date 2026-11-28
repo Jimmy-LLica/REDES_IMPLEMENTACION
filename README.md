@@ -4,7 +4,7 @@
 
 Las mejoras v2 añaden cuatro parcelas, telemetría v3 de 16 sondas por parcela, bandas por suelo, MQTT/ChirpStack, configuración Docker y cola SQL con TimescaleDB. Wokwi v2 continúa admitido como legado. El circuito actual de Wokwi usa 16 perillas y un chip funcional de multiplexor + ADC, incluido ya compilado.
 
-Para que el VPS consulte GitHub y publique los cambios validados sigue la **[guía de despliegue automático sin dominio propio](integrations/VPS-WEB.md)**. Usa la IP pública del VPS para obtener una URL HTTPS y generar las descargas de Wokwi y Cisco con cada versión. El comportamiento y las pruebas están en **[integrations/GUIA.md](integrations/GUIA.md)**. El proyecto de autoría está en **[integrations/powerbi/RiegoGuard.pbip](integrations/powerbi/RiegoGuard.pbip)**.
+Para que el VPS consulte GitHub y publique los cambios validados sigue la **[guía de despliegue automático sin dominio propio](integrations/VPS-WEB.md)**. Abre el portal por la IP pública del VPS y el puerto 8443 mediante HTTPS y generar las descargas de Wokwi y Cisco con cada versión. El comportamiento y las pruebas están en **[integrations/GUIA.md](integrations/GUIA.md)**. El proyecto de autoría está en **[integrations/powerbi/RiegoGuard.pbip](integrations/powerbi/RiegoGuard.pbip)**.
 
 Las instrucciones de la demo original que siguen corresponden al modo local legado. En v3, cada sector usa su banda agronómica propia; las parcelas remotas pueden ingresar por LoRaWAN y Tacna Este es la cuarta parcela. Un histórico guardado no acredita una conexión actual.
 

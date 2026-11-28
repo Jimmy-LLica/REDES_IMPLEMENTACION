@@ -14,15 +14,21 @@ root=/root/riegoguard
 install -d -m 700 "$root"
 cd "$root"
 
-if [[ ! -f stack.env ]] || ! grep -q '^RG_PUBLIC_HOST=.' stack.env; then
-  read -r -p 'IPv4 pública del VPS: ' ipv4
-  ipv4="$(python3 -c 'import ipaddress, sys; print(ipaddress.IPv4Address(sys.argv[1]))' "$ipv4")"
-  host="${ipv4//./-}.sslip.io"
-  if ! getent ahostsv4 "$host" | awk -v ip="$ipv4" '$1 == ip { found = 1 } END { exit !found }'; then
-    printf 'El nombre %s no resuelve a %s.\n' "$host" "$ipv4" >&2
-    exit 1
-  fi
+source "$source_dir/portal-vps.sh"
+host="${RG_INSTALL_IPV4:-}"
+port="${RG_INSTALL_PORT:-}"
+if [[ -f stack.env ]]; then
+  host="${host:-$(portal_value RG_PUBLIC_HOST stack.env)}"
+  port="${port:-$(portal_value RG_PUBLIC_PORT stack.env)}"
+fi
+if [[ -z "$host" ]]; then
+  read -r -p 'IPv4 pública del VPS: ' host
+fi
+host="$(portal_ipv4 "$host")"
+port="${port:-8443}"
+portal_port "$port" || { echo 'El puerto debe estar entre 1000 y 65535.' >&2; exit 1; }
 
+if [[ ! -f stack.env ]] || ! grep -q '^RG_PORTAL_HASH=.' stack.env; then
   read -r -s -p 'Contraseña del portal para operador: ' password
   printf '\n'
   read -r -s -p 'Repite la contraseña: ' repeat_password
@@ -36,13 +42,15 @@ if [[ ! -f stack.env ]] || ! grep -q '^RG_PUBLIC_HOST=.' stack.env; then
   if [[ ! -f stack.env ]]; then
     printf 'RG_DB_PASSWORD=%s\nRG_API_SECRET=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > stack.env
   fi
-  printf '\nRG_PUBLIC_HOST=%s\nRG_PORTAL_HASH=\x27%s\x27\nRG_WOKWI_KEY=%s\nRG_PACKET_TRACER_KEY=%s\n' \
-    "$host" "$hash" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> stack.env
-else
-  host="$(sed -n 's/^RG_PUBLIC_HOST=//p' stack.env | tail -n 1)"
-  echo 'Se conserva la configuración de portal de /root/riegoguard/stack.env.'
+  printf '\nRG_PORTAL_HASH=\x27%s\x27\nRG_WOKWI_KEY=%s\nRG_PACKET_TRACER_KEY=%s\n' \
+    "$hash" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" >> stack.env
 fi
-chmod 600 stack.env
+
+config="$(mktemp "$root/stack.env.XXXXXXXX")"
+trap 'rm -f -- "$config"' EXIT
+sed '/^RG_PUBLIC_HOST=/d; /^RG_PUBLIC_PORT=/d' stack.env > "$config"
+printf 'RG_PUBLIC_HOST=%s\nRG_PUBLIC_PORT=%s\n' "$host" "$port" >> "$config"
+mv -f "$config" stack.env
 
 install -m 700 "$source_dir/actualizar-vps.sh" "$root/actualizar-vps.sh"
 install -m 644 "$source_dir/riegoguard-actualizar.service" /etc/systemd/system/riegoguard-actualizar.service
@@ -50,4 +58,4 @@ install -m 644 "$source_dir/riegoguard-actualizar.timer" /etc/systemd/system/rie
 systemctl daemon-reload
 systemctl enable --now riegoguard-actualizar.timer
 systemctl start --no-block riegoguard-actualizar.service
-printf 'URL del portal tras el primer despliegue: https://%s/\n' "$host"
+printf 'URL del portal tras el primer despliegue: https://%s:%s/\n' "$host" "$port"

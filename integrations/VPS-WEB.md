@@ -2,7 +2,7 @@
 
 GitHub Actions prueba cada cambio de `main`. El VPS consulta GitHub por HTTPS cada cinco minutos y despliega el commit que esté en `main` si su validación termina correctamente. `systemd` vuelve a iniciar estas consultas tras un reinicio. La sesión habitual de MobaXterm sigue sirviendo para administrar el VPS. No hay que modificar SSH, compartir claves con GitHub ni configurar secretos en el repositorio. [API de ejecuciones de GitHub Actions](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) · [Temporizadores de systemd](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
 
-Para el portal, sslip.io convierte tu IPv4 pública en un nombre, por ejemplo `203-0-113-20.sslip.io` para la IP ilustrativa `203.0.113.20`. Caddy obtiene y renueva el certificado HTTPS. Usa la IPv4 real del panel de tu proveedor. [Cómo funciona sslip.io](https://sslip.io/) · [HTTPS automático de Caddy](https://caddyserver.com/docs/quick-starts/https)
+El portal se abre en `https://IP_PUBLICA:8443/`. RiegoGuard escucha en su propio puerto TCP. Usa la IPv4 que aparece en el panel del proveedor. El VPS genera una autoridad certificadora privada y un certificado para esa IP. Para autenticar la conexión desde Windows se importa una vez el certificado público de la autoridad. Wokwi lo recibe en su firmware. [Verificación de certificados TLS](https://github.com/curl/curl/blob/master/docs/SSLCERTS.md)
 
 ## 1. Instalar los requisitos en el VPS
 
@@ -41,17 +41,17 @@ EOF
 
 Si ya tienes Docker Engine del repositorio oficial pero falta Compose, ejecuta `apt-get install -y docker-compose-plugin`. Si Docker viene de otra distribución de paquetes, instala el complemento correspondiente a esa distribución.
 
-En el cortafuegos del proveedor permite TCP **80 y 443** para el portal. Conserva tu regla actual de SSH para MobaXterm. El actualizador necesita HTTPS saliente para GitHub y para descargar las dependencias del proyecto. Comprueba qué proceso usa los puertos web con este comando.
+Comprueba que el puerto TCP **8443** esté libre. Un puerto en uso muestra el proceso que lo ocupa.
 
 ```bash
-ss -ltnp '( sport = :80 or sport = :443 )'
+ss -ltnp '( sport = :8443 )'
 ```
 
-El contenedor del portal necesita ambos puertos. Si aparece `caddy` como servicio del sistema y confirmas que está sin uso, libéralos con `systemctl disable --now caddy`. Si ese servicio aloja otras páginas, conserva esas páginas y resuelve el uso de los puertos antes de iniciar el portal. Si ya tienes UFW activo, ejecuta `ufw allow 80/tcp` y `ufw allow 443/tcp`.
+En el cortafuegos del proveedor permite TCP **8443** hacia el VPS. Si UFW ya está activo, ejecuta también `ufw allow 8443/tcp`. Conserva las reglas de SSH y los puertos que usan tus otros servicios. El actualizador necesita HTTPS saliente para GitHub y las dependencias del proyecto.
 
 ## 2. Instalar el actualizador y configurar el portal
 
-Ejecuta el siguiente bloque como `root`. Descarga el instalador desde el repositorio público y lo ejecuta. Si es tu primera instalación, escribe la IPv4 pública y la contraseña para el usuario web `operador` cuando se soliciten. Si ya configuraste el portal en `/root/riegoguard/stack.env`, el instalador reutiliza esa configuración.
+Ejecuta el siguiente bloque como `root`. Descarga el instalador desde el repositorio público y lo ejecuta. Si es tu primera instalación, escribe la IPv4 pública y la contraseña para el usuario web `operador` cuando se soliciten. Si ya configuraste el portal en `/root/riegoguard/stack.env`, el instalador migra la antigua dirección de sslip.io a la IPv4 y conserva la contraseña y las claves. Si 8443 está ocupado, elige un puerto libre y antepone `RG_INSTALL_PORT=OTRO_PUERTO` al comando `bash "$carpeta/integrations/instalar-vps.sh"`. Si el temporizador estaba instalado, vuelve a ejecutar este bloque para actualizarlo.
 
 ```bash
 (
@@ -64,6 +64,7 @@ Ejecuta el siguiente bloque como `root`. Descarga el instalador desde el reposit
   tar -xzf "$carpeta/riegoguard.tar.gz" -C "$carpeta" --strip-components=1 \
     REDES_IMPLEMENTACION-main/integrations/instalar-vps.sh \
     REDES_IMPLEMENTACION-main/integrations/actualizar-vps.sh \
+    REDES_IMPLEMENTACION-main/integrations/portal-vps.sh \
     REDES_IMPLEMENTACION-main/integrations/riegoguard-actualizar.service \
     REDES_IMPLEMENTACION-main/integrations/riegoguard-actualizar.timer
   bash "$carpeta/integrations/instalar-vps.sh"
@@ -81,18 +82,40 @@ systemctl list-timers --all riegoguard-actualizar.timer
 journalctl -u riegoguard-actualizar.service -n 80 --no-pager
 ```
 
-Busca **Despliegue verificado** y **Portal disponible** en el registro. La primera compilación puede tardar varios minutos. Abre la URL con tu navegador e inicia sesión como `operador`. Comprueba los contenedores una vez que exista la versión activa.
+Busca **Despliegue verificado** y **Portal disponible** en el registro. La primera compilación puede tardar varios minutos. Comprueba el certificado según el paso 4 y abre la URL con tu navegador. Inicia sesión como `operador`. Comprueba los contenedores una vez que exista la versión activa.
 
 ```bash
 cd /root/riegoguard/current/integrations
 docker compose --env-file /root/riegoguard/stack.env --profile vps --profile web ps
 ```
 
-Para forzar una consulta sin esperar el temporizador, ejecuta `systemctl start --no-block riegoguard-actualizar.service`. Para ver el progreso en vivo, ejecuta `journalctl -fu riegoguard-actualizar.service` y vuelve al prompt con Ctrl+C. Si el portal falla, comprueba los puertos 80 y 443 y el error del servicio. Para pausar las consultas automáticas usa `systemctl disable --now riegoguard-actualizar.timer`. Para reanudarlas, usa `systemctl enable --now riegoguard-actualizar.timer`.
+Para forzar una consulta sin esperar el temporizador, ejecuta `systemctl start --no-block riegoguard-actualizar.service`. Para ver el progreso en vivo, ejecuta `journalctl -fu riegoguard-actualizar.service` y vuelve al prompt con Ctrl+C. Si el portal falla, comprueba el puerto configurado y el error del servicio. Para pausar las consultas automáticas usa `systemctl disable --now riegoguard-actualizar.timer`. Para reanudarlas, usa `systemctl enable --now riegoguard-actualizar.timer`.
 
-## 4. Abrir Wokwi y Packet Tracer
+## 4. Configurar la confianza HTTPS en Windows
 
-En **Enlace ESP32**, descarga los proyectos que generó el despliegue. Cada archivo lleva la URL HTTPS y la clave de su propio simulador. Vuelve a descargarlos si cambia la IP del VPS o se rotan las claves.
+Desde tu sesión de MobaXterm, copia a Descargas **solo** el certificado público que genera el VPS. El panel SFTP permite descargar la ruta `/root/riegoguard/tls/RiegoGuard-CA.crt`. Las claves privadas permanecen en el servidor.
+
+En PowerShell de Windows, importa el certificado para tu usuario. Si el navegador o Packet Tracer estaban abiertos, vuelve a abrirlos después de importarlo. [Referencia de certutil](https://learn.microsoft.com/windows-server/administration/windows-commands/certutil#-addstore)
+
+```powershell
+certutil -user -addstore Root (Join-Path $env:USERPROFILE 'Downloads\RiegoGuard-CA.crt')
+```
+
+Abre `https://IP_PUBLICA:8443/` con tu IPv4 real. El servicio renueva el certificado del servidor utilizando la misma autoridad antes de que venza. El VPS puede comprobar la respuesta de autenticación sin depender del almacén de Windows.
+
+```bash
+ip="$(sed -n 's/^RG_PUBLIC_HOST=//p' /root/riegoguard/stack.env)"
+puerto="$(sed -n 's/^RG_PUBLIC_PORT=//p' /root/riegoguard/stack.env)"
+curl --cacert /root/riegoguard/tls/RiegoGuard-CA.crt \
+  --connect-to "$ip:$puerto:127.0.0.1:$puerto" \
+  --silent --output /dev/null --write-out '%{http_code}\n' "https://$ip:$puerto/riegoguard/panel"
+```
+
+La respuesta esperada es `401` antes de iniciar sesión.
+
+## 5. Abrir Wokwi y Packet Tracer
+
+En **Enlace ESP32**, descarga los proyectos que generó el despliegue. Cada archivo lleva la URL HTTPS y la clave de su propio simulador. Vuelve a descargarlos si cambia la IP, el puerto o las claves.
 
 - **Wokwi.** Descomprime el ZIP, abre la carpeta en VS Code y ejecuta **Wokwi: Start Simulator**. El ZIP incluye el firmware y el chip personalizado que usa el circuito. Un enlace de wokwi.com exige crear y guardar allí un proyecto adaptado a su editor web. [Wokwi en VS Code](https://docs.wokwi.com/vscode/getting-started) · [Modelo del chip como WASM](https://docs.wokwi.com/guides/custom-chips-to-wasm)
 - **Packet Tracer.** Descarga el `.pkt` desde el panel y ábrelo con Packet Tracer 9.0.1. En Realtime ejecuta las estaciones Norte y Sur y la pasarela PASARELA-NODERED. En el cliente permite el acceso HTTP externo si Cisco lo solicita. El enlace del portal entrega el archivo y Cisco ejecuta la topología en tu PC. [Descarga e instalación de Packet Tracer](https://www.netacad.com/resources/lab-downloads)
