@@ -59,7 +59,7 @@
 
     <main class="main">
       <header class="topline">
-        <span><svg><use href="#i-pin"/></svg> Parcela de ensayo</span>
+        <span><svg><use href="#i-pin"/></svg><span id="portal-release">Parcela de ensayo</span></span>
         <div class="system-pills">
           <span class="pill neutral" id="runtime-pill"><i></i><span id="runtime-pill-label">Simulador interno</span></span>
           <span class="pill online" id="connection"><i></i><span id="connection-label">En línea</span></span>
@@ -74,10 +74,10 @@
         </div>
         <div class="network-grid">
           <article class="card">
-            <div class="card-heading"><div><h2>Packet Tracer</h2><p>Enrutamiento IPv4 y transporte HTTP</p></div><span class="pill neutral" id="lab-packet">Sin diagnóstico</span></div>
+            <div class="card-heading"><div><h2>Packet Tracer</h2><p>IPv4 · OSPF · HTTP</p></div><span class="pill neutral" id="lab-packet">Sin diagnóstico</span></div>
             <ol class="network-path" aria-label="Ruta de Packet Tracer">
               <li><b>Norte y Sur</b><small>Dos LAN /24</small></li>
-              <li><b>R-TACNA</b><small>Rutas conectadas</small></li>
+              <li><b>3 routers OSPF</b><small>Respaldo Norte–Sur</small></li>
               <li><b>Pasarela</b><small>10.40.30.10</small></li>
               <li><b>Node-RED</b><small id="network-http">POST HTTP</small></li>
             </ol>
@@ -114,9 +114,12 @@
         </article>
         <article class="card network-readings">
           <div class="card-heading"><div><h2>Pruebas de conectividad</h2><p>Registra el estado normal, aplica el cambio y toma otra observación al recuperar el enlace.</p></div></div>
+          <details class="network-test"><summary>Packet Tracer · demostrar conmutación OSPF</summary>
+            <p>Comprueba dos vecinos en <strong>R-TACNA</strong> con <code>show ip ospf neighbor</code> y haz <code>tracert 10.40.10.10</code> desde <strong>PC-CENTRAL</strong>. En R-TACNA apaga <code>GigabitEthernet0/0</code>. Después de converger, Norte debe alcanzarse vía <strong>R-SUR</strong>. Repite el trazado y comprueba que vuelve a aumentar el contador de Norte en RiegoGuard. Termina con <code>no shutdown</code>.</p>
+          </details>
           <details class="network-test"><summary>Packet Tracer · aislar Tacna Norte</summary>
-            <p>En Realtime, ejecuta las estaciones y la pasarela. Comprueba el ping con Add Simple PDU y las tres interfaces de R-TACNA con <code>show ip interface brief</code>. Si LoRaWAN está alimentando Norte y Sur, pausa LWN y espera que venzan sus muestras antes de esta prueba.</p>
-            <p>En R-TACNA ejecuta <code>enable</code>, <code>configure terminal</code>, <code>interface GigabitEthernet0/0</code> y <code>shutdown</code>. Comprueba que Norte deja de recibir, mientras Sur sigue. Restablece con <code>no shutdown</code>. En Simulation filtra ARP, ICMP, TCP y HTTP para seguir el recorrido; vuelve a Realtime para comprobar la vigencia.</p>
+            <p>En Realtime, ejecuta las estaciones y la pasarela. Comprueba el ping con Add Simple PDU y verifica las interfaces en ambos extremos con <code>show ip interface brief</code>. Si LoRaWAN está alimentando Norte y Sur, pausa LWN y espera que venzan sus muestras antes de esta prueba.</p>
+            <p>En R-NORTE ejecuta <code>enable</code>, <code>configure terminal</code>, <code>interface GigabitEthernet0/0</code> y <code>shutdown</code>. Comprueba que Norte deja de recibir, mientras Sur sigue. Restablece con <code>no shutdown</code>. En Simulation filtra ARP, ICMP, TCP y HTTP para seguir el recorrido; vuelve a Realtime para comprobar la vigencia.</p>
           </details>
           <details class="network-test"><summary>LoRaWAN · corte del gateway y recuperación</summary>
             <p>En el VPS, entra a <code>cd /root/riegoguard/current/integrations</code>. Para interrumpir el paso Semtech UDP ejecuta <code>docker compose --env-file /root/riegoguard/stack.env stop gateway-bridge</code>. La sesión MQTT puede seguir conectada. Las muestras LoRaWAN vencen a los 90 s.</p>
@@ -286,6 +289,15 @@
           <div class="card-heading"><h2>Power BI Service</h2><a class="button outline" id="report-open" target="_blank" rel="noopener noreferrer" hidden>Abrir en Power BI</a></div>
           <p id="report-status" role="status">Informe externo pendiente de vincular.</p>
           <iframe id="report-frame" title="Informe Power BI de RiegoGuard" allowfullscreen hidden></iframe>
+          <details id="report-link-settings" class="network-test" hidden>
+            <summary>Vincular un informe publicado</summary>
+            <form id="report-link-form" class="report-link-form">
+              <label for="report-url">Enlace seguro de Power BI Service</label>
+              <input id="report-url" type="url" placeholder="https://app.powerbi.com/reportEmbed?reportId=…" required maxlength="3000">
+              <button class="button outline" type="submit">Vincular</button>
+              <span id="report-feedback" role="status"></span>
+            </form>
+          </details>
         </div>
       </section>
 

@@ -194,3 +194,25 @@ test('Los eventos del controlador usan la misma cola SQL sin generar lecturas de
   assert.equal(statements.filter(q=>q.includes('INSERT INTO fact_lecturas_suelo')).length,0);
   await service.close();
 });
+
+test('Power BI conserva un enlace seguro y rechaza publicar o guardar destinos externos', async () => {
+  const { create: createReport } = require('../app/powerbi');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rg-powerbi-'));
+  const old = 'aaaaaaaa-0000-1111-2222-bbbbbbbbbbbb';
+  const current = 'bbbbbbbb-0000-1111-2222-aaaaaaaaaaaa';
+  const fallback = 'https://app.powerbi.com/reportEmbed?reportId=' + old;
+  const settings = createReport({ root, fallback });
+  try {
+    assert.match(await settings.read(), new RegExp(old));
+    await assert.rejects(settings.link('https://example.org/reportEmbed?reportId=' + current), RangeError);
+    await assert.rejects(settings.link('https://app.powerbi.com/view?r=' + current), RangeError);
+    const linked = await settings.link('https://app.powerbi.com/reportEmbed?reportId=' + current
+      + '&ctid=' + old + '&pageName=red&extra=' + old);
+    assert.match(linked, /autoAuth=true/);
+    assert.match(linked, new RegExp('ctid=' + old));
+    assert.doesNotMatch(linked, /extra=/);
+    assert.equal(await createReport({ root, fallback }).read(), linked);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -8,17 +8,8 @@ if (require('node:fs').existsSync(envPath)) {
 process.env.RG_MQTT_HOST ||= '127.0.0.1';
 process.env.RG_MQTT_PORT ||= '1883';
 
-function powerBiEmbedUrl(value) {
-  try {
-    const url = new URL(value);
-    if (url.origin !== 'https://app.powerbi.com' || url.pathname !== '/reportEmbed' ||
-        url.username || url.password || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(url.searchParams.get('reportId') || '')) return null;
-    url.searchParams.set('autoAuth', 'true');
-    return url.href;
-  } catch {
-    return null;
-  }
-}
+const root = process.env.RG_DATA_DIR || __dirname;
+const powerBi = require('./app/powerbi').create({ root, fallback: process.env.RG_POWERBI_EMBED_URL });
 
 module.exports = {
   uiHost: '0.0.0.0',
@@ -26,8 +17,9 @@ module.exports = {
   flowFile: 'flows.json',
   flowFilePretty: true,
   functionGlobalContext: {
-    powerBiEmbedUrl: powerBiEmbedUrl(process.env.RG_POWERBI_EMBED_URL),
-    persistencia: require('./app/persistencia').create({ root: process.env.RG_DATA_DIR || __dirname })
+    powerBi,
+    release: process.env.RG_RELEASE || null,
+    persistencia: require('./app/persistencia').create({ root })
   },
   contextStorage: {
     default: { module: 'memory' },

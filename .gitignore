@@ -18,3 +18,4 @@ data/
 **/.pbi/
 wokwi/include/riegoguard_vps.h
 descargas/
+/powerbi.json*

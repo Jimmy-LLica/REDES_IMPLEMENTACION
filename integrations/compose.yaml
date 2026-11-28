@@ -73,6 +73,7 @@ services:
       RG_MQTT_PORT: 1883
       RG_DATABASE_URL: postgres://riegoguard:${RG_DB_PASSWORD}@postgres:5432/riegoguard
       RG_DATA_DIR: /data
+      RG_RELEASE: ${RG_RELEASE:-local}
       RG_POWERBI_EMBED_URL: ${RG_POWERBI_EMBED_URL:-}
     volumes: ["nodered-data:/data"]
   portal:

@@ -22,7 +22,7 @@ Para el despliegue automático desde GitHub usa [la guía del VPS](VPS-WEB.md). 
 
 La vista inicial **Redes** permite registrar observaciones Normal, Corte y Recuperación y exportarlas a CSV. Registra los ensayos por separado para poder comparar el antes y el después.
 
-1. Comprueba IPv4 en Packet Tracer. Norte está en `10.40.10.0/24`, Sur en `10.40.20.0/24` y la pasarela en `10.40.30.0/24`. Verifica interfaces, rutas conectadas e ICMP en R-TACNA. Corta Gi0/0 y observa que solo Norte pierde el servicio. Compara los códigos y tiempos de ida y vuelta de HTTP virtual y POST de la pasarela.
+1. Comprueba IPv4 en Packet Tracer. Norte está en `10.40.10.0/24`, Sur en `10.40.20.0/24` y la pasarela en `10.40.30.0/24`. Verifica interfaces, rutas OSPF e ICMP. Corta Gi0/0 en R-TACNA para probar el desvío por R-SUR y Gi0/0 en R-NORTE para aislar la LAN de Norte. Compara los códigos y tiempos de ida y vuelta de HTTP virtual y POST de la pasarela.
 2. Comprueba LoRaWAN y MQTT. Observa un uplink OTAA y usa la suscripción del panel para confirmar los eventos de aplicación. Detén solo Gateway Bridge. MQTT puede seguir conectado aunque los uplinks venzan. Restablece el gateway y compara FCnt. En una segunda prueba detén Mosquitto y observa el cambio de sesión.
 3. Compara SF7 y SF12 con el cálculo de tiempo en aire. La tabla muestra el SF que llegó de ChirpStack y el ToA calculado para esa trama. RSSI y SNR son simulados. El cálculo manual de SF no cambia los valores de los nodos.
 

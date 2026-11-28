@@ -56,7 +56,7 @@ https://{$RG_PUBLIC_HOST} {
 			}
 			@order {
 				method POST
-				path /riegoguard/orden
+				path /riegoguard/orden /riegoguard/powerbi
 				header Content-Type application/json
 				header Origin https://{$RG_PUBLIC_HOST}:{$RG_PUBLIC_PORT}
 			}

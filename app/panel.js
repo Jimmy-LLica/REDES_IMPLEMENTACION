@@ -89,6 +89,11 @@
       if (!response.ok) throw new Error();
       const payload = await response.json();
       if (payload.version !== 6) throw new Error('Versión del flujo incompatible. Reinicia Node-RED con los archivos actualizados.');
+      const release = payload.release;
+      if (/^[a-f0-9]{40}$/.test(release || '')) {
+        set('portal-release', 'Versión ' + release.slice(0, 8));
+        find('portal-release').title = release;
+      }
       applySnapshot(payload.state);
     } catch {
       render(current);
@@ -128,6 +133,39 @@
     send(current.running ? readyForNext ? 'next' : 'stop' : 'start');
   }
 
+  function showPowerBi(embedUrl) {
+    const frame = find('report-frame');
+    frame.src = embedUrl;
+    frame.hidden = false;
+    find('report-open').href = embedUrl;
+    find('report-open').hidden = false;
+    find('report-status').hidden = true;
+  }
+
+  async function linkPowerBi(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    set('report-feedback', 'Guardando…');
+    try {
+      const response = await fetch('/riegoguard/powerbi', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ embedUrl: find('report-url').value.trim() }),
+        cache: 'no-store', signal: AbortSignal.timeout(5000)
+      });
+      const data = await response.json();
+      if (!response.ok || !data.embedUrl) throw new Error(data.error || 'No se pudo vincular.');
+      showPowerBi(data.embedUrl);
+      form.reset();
+      set('report-feedback', 'Informe vinculado.');
+    } catch (error) {
+      set('report-feedback', error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async function loadPowerBi() {
     const frame = find('report-frame');
     if (frame.getAttribute('src')) return;
@@ -136,15 +174,12 @@
       const response = await fetch('/riegoguard/powerbi', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error('No se pudo consultar el informe.');
       const { embedUrl } = await response.json();
+      if (frame.getAttribute('src')) return;
       if (!embedUrl) {
         set('report-status', 'Informe de Power BI Service pendiente de vincular. El resumen de arriba usa los datos que ya recibe RiegoGuard.');
         return;
       }
-      frame.src = embedUrl;
-      frame.hidden = false;
-      find('report-open').href = embedUrl;
-      find('report-open').hidden = false;
-      find('report-status').hidden = true;
+      showPowerBi(embedUrl);
     } catch {
       set('report-status', 'No se pudo cargar la configuración del informe. Vuelve a abrir esta vista.');
     }
@@ -188,6 +223,8 @@
     find('scene-pause').addEventListener('click', () => send('stop'));
     find('scene-controls').addEventListener('click', () => showView('simulation'));
     find('scene-farm').addEventListener('change', () => renderScene(current));
+    find('report-link-form').addEventListener('submit', linkPowerBi);
+    find('report-link-settings').hidden = !serverMode;
     find('network-capture').addEventListener('click', captureNetwork);
     find('network-export').addEventListener('click', exportNetwork);
     const showAirtime = () => set('lab-toa', format(LoRaWAN.airtime(59, Number(find('lab-sf').value)), 1) + ' ms en aire');

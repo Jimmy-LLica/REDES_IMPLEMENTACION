@@ -148,7 +148,7 @@ Confirma el registro y la recepción de tramas en **Central de parcelas**. Puede
 
 El proyecto `integrations/powerbi/RiegoGuard.pbip` contiene las tres páginas del informe. Un autor con acceso a Power BI Service publica el informe y los permisos de lectura desde su espacio de trabajo. Para que el servicio actualice el modelo, debe tener una conexión de datos soportada que alcance PostgreSQL. `localhost:5433` es el origen del modo de autoría por túnel y debe reemplazarse en el modelo publicado. Con PostgreSQL en una red privada, el servicio necesita un gateway de datos compatible o un origen de datos accesible desde Power BI Service. El portal conserva SQL en la red privada del VPS.
 
-Desde el informe publicado, selecciona **Archivo → Insertar informe → Sitio web o portal** y copia el enlace seguro `https://app.powerbi.com/reportEmbed?reportId=…`. Añade o actualiza esta línea en `~/riegoguard/stack.env` y solicita una actualización para aplicar la configuración nueva.
+Desde el informe publicado, selecciona **Archivo → Insertar informe → Sitio web o portal** y copia el enlace seguro `https://app.powerbi.com/reportEmbed?reportId=…`. En el portal de RiegoGuard, abre **Analítica → Vincular un informe publicado**, pega el enlace seguro y pulsa **Vincular**. El portal guarda el enlace en el volumen de Node-RED. Para la configuración inicial también se admite **RG_POWERBI_EMBED_URL** en `~/riegoguard/stack.env`.
 
 ```dotenv
 RG_POWERBI_EMBED_URL='https://app.powerbi.com/reportEmbed?reportId=ID_REAL&autoAuth=true'

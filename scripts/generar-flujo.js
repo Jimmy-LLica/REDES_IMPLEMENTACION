@@ -77,9 +77,24 @@ const nodes = [
     name: 'GET · informe Power BI', method: 'get', url: '/riegoguard/powerbi', upload: false,
     x: 185, y: 620, wires: [['rg-powerbi-config']]
   }),
+  editorNode('rg-powerbi-link-http', 'http in', {
+    name: 'POST · vincular Power BI', method: 'post', url: '/riegoguard/powerbi', upload: false,
+    x: 185, y: 675, wires: [['rg-powerbi-config']]
+  }),
   editorNode('rg-powerbi-config', 'function', {
     name: 'URL del informe publicado', outputs: 1, x: 465, y: 620,
-    func: 'msg.payload = { embedUrl: global.get("powerBiEmbedUrl") || null }; msg.headers = { "Cache-Control": "no-store" }; return msg;',
+    func: `
+msg.headers = { "Cache-Control": "no-store" };
+try {
+  const powerBi = global.get("powerBi");
+  const embedUrl = msg.req.method === "POST" ? await powerBi.link(msg.payload?.embedUrl) : await powerBi.read();
+  msg.payload = { embedUrl };
+} catch (error) {
+  const invalid = error.name === "RangeError";
+  msg.statusCode = invalid ? 400 : 500;
+  msg.payload = { error: invalid ? error.message : "No se pudo guardar o leer el informe." };
+}
+return msg;`,
     wires: [['rg-http-response']]
   }),
   editorNode('rg-panel-http', 'http in', {

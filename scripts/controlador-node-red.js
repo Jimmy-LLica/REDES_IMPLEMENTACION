@@ -166,7 +166,7 @@ snapshot.mqtt = bus.mqtt || null;
 snapshot.packetTracer = bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null;
 
 if (topic === 'estado-http') {
-  return [null, httpReply(200, { project: 'RiegoGuard-Tacna', version: 6, telemetryVersion: 3, state: snapshot }), null];
+  return [null, httpReply(200, { project: 'RiegoGuard-Tacna', version: 6, release: global.get('release'), telemetryVersion: 3, state: snapshot }), null];
 }
 
 node.status({

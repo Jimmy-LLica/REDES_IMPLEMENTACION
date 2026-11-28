@@ -326,3 +326,7 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .report-card p { padding: 0; font-size: 13px; }
 
 @media (max-width: 950px) { .network-grid { grid-template-columns: 1fr; } }
+
+.report-link-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 12px; }
+.report-link-form label, #report-feedback { grid-column: 1 / -1; }
+.report-link-form input { min-width: 0; padding: 9px; border: 1px solid #c8d8ce; border-radius: 6px; color: var(--ink); }
