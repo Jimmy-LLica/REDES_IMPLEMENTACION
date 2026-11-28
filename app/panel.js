@@ -531,7 +531,7 @@
       const p = packetProbe(gateway, station);
       return [Agronomia.FARMS[id].name + ' · ' + station.ip,
         http(p.virtual, p.virtualMs, p.route === 'sin-respuesta' ? 'Sin respuesta' : '—'),
-        http(p.post, p.postMs, '—')];
+        p.route === 'alcanzable' ? http(p.post, p.postMs, '—') : p.route === 'sin-respuesta' ? 'Sin reenvío' : '—'];
     }));
 
     find('lab-link-rows').innerHTML = tableRows(areas.map(area => {
@@ -559,7 +559,8 @@
       const probe = station ? packetProbe(gateway, station) : {};
       const rf = area.last?.rf;
       return [at, phase, area.name, farmStatus(area, connected), area.last ? area.source : null, area.age, area.packets,
-        gateway ? 'vigente' : 'sin diagnóstico', station?.ip, probe.route, probe.virtual, probe.virtualMs, probe.post, probe.postMs,
+        gateway ? 'vigente' : 'sin diagnóstico', station?.ip, probe.route, probe.virtual, probe.virtualMs,
+        probe.route === 'alcanzable' ? probe.post : null, probe.route === 'alcanzable' ? probe.postMs : null,
         mqtt, rf?.gatewayId, rf?.rssi, rf?.snr, rf?.sf, rf?.frequency, rf?.toaMs, rf?.latencyMs, rf?.fcnt, area.rfReceived, area.rfMissing, area.pdr];
     });
     observations.push(rows);

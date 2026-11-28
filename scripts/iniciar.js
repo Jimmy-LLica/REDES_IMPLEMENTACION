@@ -6,7 +6,7 @@ const { spawn } = require('node:child_process');
 const root = path.join(__dirname, '..');
 const port = Number(process.env.PORT || 1880);
 const base = `http://127.0.0.1:${port}`;
-const panel = base + '/riegoguard/panel?view=parcel3d';
+const panel = base + '/riegoguard/panel?view=network';
 const version = 6;
 process.env.RG_MQTT_HOST ||= '127.0.0.1';
 process.env.RG_MQTT_PORT ||= '1883';
@@ -34,7 +34,7 @@ function occupied() {
 
 function showLinks() {
   console.log('\nFlujo activo. Node-RED ya está actualizando el reloj y las lecturas.');
-  console.log('Panel 2D/3D   ' + panel);
+  console.log('Redes         ' + panel);
   console.log('Editor        ' + base + '/');
   console.log('Estado JSON   ' + base + '/riegoguard/estado');
   console.log('ESP32/Wokwi   POST http://host.wokwi.internal:' + port + '/riegoguard/esp32\n');
