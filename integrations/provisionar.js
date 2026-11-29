@@ -84,9 +84,13 @@ async function provision({ token = process.env.RG_CHIRPSTACK_TOKEN, request = fe
       await api('/devices', { device: { applicationId, deviceProfileId, devEui: item.devEui, name: item.farm, skipFcntCheck: false } });
       await api('/devices/' + item.devEui + '/keys', { deviceKeys: { devEui: item.devEui, nwkKey: item.key } });
     }
-    if (!Object.values(currentDevices || {}).some(d => d.info?.devEUI === item.devEui)) {
+    const current = Object.values(currentDevices || {}).find(d => d.info?.devEUI === item.devEui);
+    if (!current) {
       const r = await lwn('/add-device', item.lwn);
       if (r.code !== 0 && r.status !== '<nil>') throw new Error('LWN device: ' + JSON.stringify(r));
+    } else if (!current.info.rxs || current.info.rxs.length !== 2) {
+      const r = await lwn('/up-device', { ...current, info: { ...current.info, rxs: item.lwn.info.rxs } });
+      if (r.code !== 0 && r.status !== '<nil>') throw new Error('LWN ventanas RX: ' + JSON.stringify(r));
     }
   }
   await lwn('/start');

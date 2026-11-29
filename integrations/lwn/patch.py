@@ -23,3 +23,12 @@ replace('simulator/components/device/regional_parameters/au915_928.go',
         'newIndexChannel := indexChannel % 8', 'newIndexChannel := 72 + indexChannel % 8')
 replace('simulator/components/device/regional_parameters/au915_928.go',
         'DataRateRx1 := uint8(0)', 'DataRateRx1 := uint8(8)')
+replace('simulator/components/device/regional_parameters/au915_928.go',
+        'indexChannel = rand.Int() % au.GetNbReservedChannels()', 'indexChannel = rand.Int() % 8')
+# Conserva el canal y DR utilizados en OTAA para calcular correctamente RX1.
+replace('simulator/components/device/createRXPK.go',
+        'datarate, indexChannelUp = d.Info.Configuration.Region.SetupInfoRequest(int(d.Info.Status.IndexchannelActive))',
+        'datarate, indexChannelUp = d.Info.Configuration.Region.SetupInfoRequest(int(d.Info.Status.IndexchannelActive))\n\t\td.Info.Status.IndexchannelActive = uint8(indexChannelUp)\n\t\td.Info.Status.DataRate = 2')
+replace('simulator/components/device/otaa.go',
+        'd.Print("Joined", nil, util.PrintBoth)',
+        'd.Info.Status.DataRate = d.Info.Configuration.DataRateInitial\n\t\t\td.Print("Joined", nil, util.PrintBoth)')
