@@ -343,11 +343,12 @@ const Observabilidad = (() => {
       }
 
       // Cabeceras de las 4 zonas
+      const col = [w * 0.11, w * 0.37, w * 0.63, w * 0.89];
       const zones = [
-        [w * 0.12, '1 · NODOS EN CAMPO'],
-        [w * 0.37, '2 · RADIO AU915 & GATEWAY'],
-        [w * 0.62, '3 · CHIRPSTACK / MQTT'],
-        [w * 0.87, '4 · CONTROL & SQL']
+        [col[0], '1 · NODOS EN CAMPO'],
+        [col[1], '2 · RADIO AU915 & GATEWAY'],
+        [col[2], '3 · CHIRPSTACK / MQTT'],
+        [col[3], '4 · CONTROL & SQL']
       ];
       ctx.font = '700 10px system-ui, sans-serif';
       ctx.fillStyle = '#4c6b5f';
@@ -355,25 +356,27 @@ const Observabilidad = (() => {
       for (const [zx, title] of zones) ctx.fillText(title, zx, 20);
       ctx.strokeStyle = '#d8e5dc';
       ctx.setLineDash([3, 4]);
-      for (const frac of [0.245, 0.495, 0.745]) {
+      for (const frac of [0.24, 0.50, 0.76]) {
         ctx.beginPath(); ctx.moveTo(w * frac, 10); ctx.lineTo(w * frac, h - 34); ctx.stroke();
       }
       ctx.setLineDash([]);
 
-      const nw = Math.min(156, Math.max(118, w * 0.19));
+      const nw = Math.min(168, Math.max(114, w * 0.165));
       const nh = 44;
+      const bodyH = h - 38;
+      const yAt = frac => 28 + bodyH * frac;
       const nodes = {
-        norte: { x: w * 0.12, y: 74, w: nw, h: nh, icon: 'antenna', title: 'Tacna Norte', sub: '2,22 km · SF7', online: isOnline('tacna-norte'), accent: '#226a53' },
-        sur: { x: w * 0.12, y: 152, w: nw, h: nh, icon: 'antenna', title: 'Tacna Sur', sub: '3,34 km · SF9', online: isOnline('tacna-sur'), accent: '#226a53' },
-        este: { x: w * 0.12, y: 230, w: nw, h: nh, icon: 'antenna', title: 'Tacna Este', sub: '4,23 km · SF12', online: isOnline('tacna-este'), accent: '#226a53' },
-        centro: { x: w * 0.12, y: 312, w: nw, h: nh, icon: 'chip', title: 'Tacna Centro', sub: 'ESP32 Wokwi · Wi-Fi', online: isOnline('tacna-centro'), accent: '#176483' },
-        gw: { x: w * 0.37, y: 152, w: nw, h: 48, icon: 'gateway', title: 'GW Tacna Centro', sub: 'Semtech UDP :1700', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
-        pt: { x: w * 0.37, y: 256, w: nw, h: 42, icon: 'server', title: 'Lab Cisco OSPF', sub: '10.40.30.10 · HTTP', online: Boolean(connected && data.packetTracer?.online), accent: '#7c5d23' },
-        chirp: { x: w * 0.62, y: 112, w: nw, h: 46, icon: 'server', title: 'ChirpStack v4', sub: 'OTAA · AES-128 · AU915', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
-        mqtt: { x: w * 0.62, y: 204, w: nw, h: 46, icon: 'broker', title: 'Mosquitto MQTT', sub: 'TCP :1883 · QoS 1', online: mqttOnline, accent: '#226a53' },
-        nodered: { x: w * 0.87, y: 170, w: nw, h: 48, icon: 'broker', title: 'Node-RED', sub: 'Decoder RG3 + Control', online: connected, accent: '#1d5d48' },
-        sql: { x: w * 0.87, y: 82, w: nw, h: 42, icon: 'db', title: 'TimescaleDB', sub: sqlOnline ? 'SQL conectado' : 'Cola en disco', online: sqlOnline, accent: '#176483' },
-        panel: { x: w * 0.87, y: 292, w: nw, h: 42, icon: 'cube', title: 'Panel 3D & BI', sub: 'Vistas en tiempo real', online: connected, accent: '#226a53' }
+        norte: { x: col[0], y: yAt(0.12), w: nw, h: nh, icon: 'antenna', title: 'Tacna Norte', sub: '2,22 km · SF7', online: isOnline('tacna-norte'), accent: '#226a53' },
+        sur: { x: col[0], y: yAt(0.35), w: nw, h: nh, icon: 'antenna', title: 'Tacna Sur', sub: '3,34 km · SF9', online: isOnline('tacna-sur'), accent: '#226a53' },
+        este: { x: col[0], y: yAt(0.58), w: nw, h: nh, icon: 'antenna', title: 'Tacna Este', sub: '4,23 km · SF12', online: isOnline('tacna-este'), accent: '#226a53' },
+        centro: { x: col[0], y: yAt(0.83), w: nw, h: nh, icon: 'chip', title: 'Tacna Centro', sub: 'ESP32 Wokwi · Wi-Fi', online: isOnline('tacna-centro'), accent: '#176483' },
+        gw: { x: col[1], y: yAt(0.35), w: nw, h: 48, icon: 'gateway', title: 'GW Tacna Centro', sub: 'Semtech UDP :1700', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
+        pt: { x: col[1], y: yAt(0.67), w: nw, h: 42, icon: 'server', title: 'Lab Cisco OSPF', sub: '10.40.30.10 · HTTP', online: Boolean(connected && data.packetTracer?.online), accent: '#7c5d23' },
+        chirp: { x: col[2], y: yAt(0.24), w: nw, h: 46, icon: 'server', title: 'ChirpStack v4', sub: 'OTAA · AES-128 · AU915', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
+        mqtt: { x: col[2], y: yAt(0.50), w: nw, h: 46, icon: 'broker', title: 'Mosquitto MQTT', sub: 'TCP :1883 · QoS 1', online: mqttOnline, accent: '#226a53' },
+        nodered: { x: col[3], y: yAt(0.42), w: nw, h: 48, icon: 'broker', title: 'Node-RED', sub: 'Decoder RG3 + Control', online: connected, accent: '#1d5d48' },
+        sql: { x: col[3], y: yAt(0.16), w: nw, h: 42, icon: 'db', title: 'TimescaleDB', sub: sqlOnline ? 'SQL conectado' : 'Cola en disco', online: sqlOnline, accent: '#176483' },
+        panel: { x: col[3], y: yAt(0.76), w: nw, h: 42, icon: 'cube', title: 'Panel 3D & BI', sub: 'Vistas en tiempo real', online: connected, accent: '#226a53' }
       };
 
       for (const id of ['norte', 'sur', 'este']) {
@@ -392,9 +395,9 @@ const Observabilidad = (() => {
       const bottom = n => ({ x: n.x, y: n.y + n.h / 2 });
 
       const rfPaths = {
-        'tacna-norte': { p0: right(nodes.norte), p1: left(nodes.gw), cp: { x: w * 0.245, y: 74 } },
-        'tacna-sur': { p0: right(nodes.sur), p1: left(nodes.gw), cp: { x: w * 0.245, y: 152 } },
-        'tacna-este': { p0: right(nodes.este), p1: left(nodes.gw), cp: { x: w * 0.245, y: 230 } }
+        'tacna-norte': { p0: right(nodes.norte), p1: left(nodes.gw), cp: { x: w * 0.24, y: nodes.norte.y } },
+        'tacna-sur': { p0: right(nodes.sur), p1: left(nodes.gw), cp: { x: w * 0.24, y: nodes.sur.y } },
+        'tacna-este': { p0: right(nodes.este), p1: left(nodes.gw), cp: { x: w * 0.24, y: nodes.este.y } }
       };
 
       // Enlaces RF LoRaWAN
@@ -404,28 +407,28 @@ const Observabilidad = (() => {
         drawLink(ctx, path.p0, path.p1, path.cp, loraActive, !loraActive, '#226a53');
         if (area?.last?.rf) {
           const mid = pointOnCurve(path.p0, path.p1, path.cp, 0.45);
-          drawBadge(ctx, mid.x, mid.y - 10, area.last.rf.rssi + ' dBm · ' + area.last.rf.snr.toFixed(1) + ' dB',
+          drawBadge(ctx, mid.x, mid.y - 12, area.last.rf.rssi + ' dBm · ' + area.last.rf.snr.toFixed(1) + ' dB',
             loraActive ? '#e6f5ed' : '#eef2ef', loraActive ? '#174d3a' : '#657870', loraActive ? '#9fd0b9' : '#cfd9d3');
         }
       }
 
       // Enlace Packet Tracer (opcional)
       const ptActive = Boolean(connected && data.packetTracer?.online);
-      drawLink(ctx, right(nodes.norte), left(nodes.pt), { x: w * 0.24, y: 210 }, ptActive && data.packetTracer?.norte === 'alcanzable', true, '#8b6a28');
-      drawLink(ctx, right(nodes.sur), left(nodes.pt), { x: w * 0.24, y: 245 }, ptActive && data.packetTracer?.sur === 'alcanzable', true, '#8b6a28');
-      drawLink(ctx, right(nodes.pt), left(nodes.nodered), { x: w * 0.62, y: 290 }, ptActive, true, '#8b6a28');
+      drawLink(ctx, right(nodes.norte), left(nodes.pt), { x: w * 0.24, y: yAt(0.50) }, ptActive && data.packetTracer?.norte === 'alcanzable', true, '#8b6a28');
+      drawLink(ctx, right(nodes.sur), left(nodes.pt), { x: w * 0.24, y: yAt(0.60) }, ptActive && data.packetTracer?.sur === 'alcanzable', true, '#8b6a28');
+      drawLink(ctx, right(nodes.pt), left(nodes.nodered), { x: w * 0.63, y: yAt(0.70) }, ptActive, true, '#8b6a28');
 
       // Enlace Wokwi Wi-Fi directo a Node-RED
       const wokwiOnline = isOnline('tacna-centro');
-      const wokwiCp = { x: w * 0.56, y: 332 };
+      const wokwiCp = { x: w * 0.56, y: yAt(0.90) };
       drawLink(ctx, right(nodes.centro), { x: nodes.nodered.x - nodes.nodered.w / 2, y: nodes.nodered.y + 12 }, wokwiCp, wokwiOnline, !wokwiOnline, '#176483');
-      drawBadge(ctx, w * 0.48, 323, 'Wi-Fi · HTTPS POST RG3', wokwiOnline ? '#e6f3f7' : '#eef2ef', wokwiOnline ? '#115069' : '#657870', wokwiOnline ? '#a9d5e3' : '#cfd9d3');
+      drawBadge(ctx, w * 0.48, yAt(0.87), 'Wi-Fi · HTTPS POST RG3', wokwiOnline ? '#e6f3f7' : '#eef2ef', wokwiOnline ? '#115069' : '#657870', wokwiOnline ? '#a9d5e3' : '#cfd9d3');
 
       // Enlaces backbone LoRaWAN: GW -> ChirpStack -> Mosquitto -> Node-RED -> SQL / Panel
       const gwOnline = nodes.gw.online;
-      drawLink(ctx, right(nodes.gw), left(nodes.chirp), { x: w * 0.495, y: 120 }, gwOnline, !gwOnline, '#226a53');
+      drawLink(ctx, right(nodes.gw), left(nodes.chirp), { x: w * 0.50, y: nodes.chirp.y + 8 }, gwOnline, !gwOnline, '#226a53');
       drawLink(ctx, bottom(nodes.chirp), top(nodes.mqtt), null, mqttOnline, !mqttOnline, '#226a53');
-      drawLink(ctx, right(nodes.mqtt), left(nodes.nodered), { x: w * 0.745, y: 204 }, mqttOnline, !mqttOnline, '#226a53');
+      drawLink(ctx, right(nodes.mqtt), left(nodes.nodered), { x: w * 0.76, y: nodes.mqtt.y }, mqttOnline, !mqttOnline, '#226a53');
       drawLink(ctx, top(nodes.nodered), bottom(nodes.sql), null, sqlOnline, !sqlOnline, '#176483');
       drawLink(ctx, bottom(nodes.nodered), top(nodes.panel), null, connected, !connected, '#226a53');
 
@@ -449,7 +452,7 @@ const Observabilidad = (() => {
             activeSummary = 'En tránsito RF: ' + pulse.farmName + ' · SF' + (pulse.rf?.sf || '?') + ' · ' + (pulse.rf?.frequency || '?') + ' MHz · ToA ' + format(pulse.rf?.toaMs || 0, 0) + ' ms · FCnt #' + (pulse.rf?.fcnt ?? '?');
           } else if (st.hop === 1) {
             glows.gw = 0.8; glows.chirp = st.t;
-            const pos = pointOnCurve(right(nodes.gw), left(nodes.chirp), { x: w * 0.495, y: 120 }, st.t);
+            const pos = pointOnCurve(right(nodes.gw), left(nodes.chirp), { x: w * 0.50, y: nodes.chirp.y + 8 }, st.t);
             drawPacketPill(ctx, pos.x, pos.y, 'UDP :1700', '#1c5a46');
             activeSummary = 'GW Tacna ➔ ChirpStack v4 (Semtech UDP :1700 · ' + pulse.farmName + ')';
           } else if (st.hop === 2) {
@@ -459,7 +462,7 @@ const Observabilidad = (() => {
             activeSummary = 'ChirpStack descifró AES-128 ➔ publicando MQTT (event/up · ' + pulse.farmName + ')';
           } else if (st.hop === 3) {
             glows.mqtt = 0.7; glows.nodered = st.t;
-            const pos = pointOnCurve(right(nodes.mqtt), left(nodes.nodered), { x: w * 0.745, y: 204 }, st.t);
+            const pos = pointOnCurve(right(nodes.mqtt), left(nodes.nodered), { x: w * 0.76, y: nodes.mqtt.y }, st.t);
             drawPacketPill(ctx, pos.x, pos.y, 'RG3 Decode', '#176483');
             activeSummary = 'Node-RED decodificando trama RG3 y calibrando 16 sondas (' + pulse.farmName + ')';
           } else if (st.hop === 4) {
@@ -486,7 +489,7 @@ const Observabilidad = (() => {
             const p0 = right(nodes[shortKey]), p1 = left(nodes.pt);
             drawPacketPill(ctx, p0.x + (p1.x - p0.x) * st.t, p0.y + (p1.y - p0.y) * st.t, 'OSPF', '#8b6a28');
           } else if (st.hop === 1) {
-            const pos = pointOnCurve(right(nodes.pt), left(nodes.nodered), { x: w * 0.62, y: 290 }, st.t);
+            const pos = pointOnCurve(right(nodes.pt), left(nodes.nodered), { x: w * 0.63, y: yAt(0.70) }, st.t);
             drawPacketPill(ctx, pos.x, pos.y, 'HTTP POST', '#8b6a28');
           }
         }
@@ -509,18 +512,50 @@ const Observabilidad = (() => {
       ctx.fillText(activeSummary || 'En escucha en tiempo real · Cada uplink anima la ruta RF → Gateway → ChirpStack → MQTT → Node-RED → SQL (o pulsa Reproducir última trama).', 20, h - 15);
     }
 
+    function drawGeoCard(ctx, x, y, align, title, sub, online, border) {
+      ctx.save();
+      ctx.font = '700 11px system-ui, sans-serif';
+      const w1 = ctx.measureText(title).width;
+      ctx.font = '10px system-ui, sans-serif';
+      const w2 = ctx.measureText(sub).width;
+      const bw = Math.max(w1, w2) + 16;
+      const bh = 32;
+      const rx = align === 'right' ? x - bw : align === 'center' ? x - bw / 2 : x;
+      const ry = y - bh / 2;
+      roundRect(ctx, rx, ry, bw, bh, 6);
+      ctx.fillStyle = online ? '#ffffffeb' : '#f7f9f7eb';
+      ctx.fill();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = border || (online ? '#9fd0b9' : '#ccd7d0');
+      ctx.stroke();
+      ctx.fillStyle = '#143328';
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(title, rx + 8, ry + 13);
+      ctx.fillStyle = '#48665a';
+      ctx.font = '10px system-ui, sans-serif';
+      ctx.fillText(sub, rx + 8, ry + 25);
+      ctx.restore();
+    }
+
     function drawGeoMap(ctx, w, h, data, connected, now) {
       const areas = data.central || [];
       ctx.fillStyle = '#eef4ec';
       ctx.fillRect(0, 0, w, h);
 
-      const centerLat = -18.0196, centerLon = -70.2386;
-      const pxPerKm = Math.min(w, h) * 0.088;
+      const gwFarm = Agronomia.FARMS['tacna-centro'];
+      const pxPerKm = Math.max(44, Math.min((h - 135) / 6.0, (w - 260) / 7.2));
+      const gwX = w * 0.40, gwY = h * 0.42;
       const toXY = farm => {
-        const dyKm = (farm.lat - centerLat) * 110.574;
-        const dxKm = (farm.lon - centerLon) * 111.32 * Math.cos(centerLat * Math.PI / 180);
-        return { x: w * 0.48 + dxKm * pxPerKm, y: h * 0.47 - dyKm * pxPerKm };
+        const dyKm = (farm.lat - gwFarm.lat) * 110.574;
+        const dxKm = (farm.lon - gwFarm.lon) * 111.32 * Math.cos(gwFarm.lat * Math.PI / 180);
+        return { x: gwX + dxKm * pxPerKm, y: gwY - dyKm * pxPerKm };
       };
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h - 34);
+      ctx.clip();
 
       // Grilla de latitud/longitud
       ctx.strokeStyle = '#dde7dc';
@@ -528,26 +563,27 @@ const Observabilidad = (() => {
       ctx.font = '10px Consolas, monospace';
       ctx.fillStyle = '#62796f';
       for (const lat of [-18.00, -18.02, -18.04]) {
-        const pt = toXY({ lat, lon: centerLon });
+        const pt = toXY({ lat, lon: gwFarm.lon });
         ctx.beginPath(); ctx.moveTo(0, pt.y); ctx.lineTo(w, pt.y); ctx.stroke();
         ctx.textAlign = 'left';
         ctx.fillText(Math.abs(lat).toFixed(2) + '°S', 8, pt.y - 4);
       }
       for (const lon of [-70.25, -70.23, -70.21]) {
-        const pt = toXY({ lat: centerLat, lon });
-        ctx.beginPath(); ctx.moveTo(pt.x, 0); ctx.lineTo(pt.x, h); ctx.stroke();
+        const pt = toXY({ lat: gwFarm.lat, lon });
+        ctx.beginPath(); ctx.moveTo(pt.x, 0); ctx.lineTo(pt.x, h - 34); ctx.stroke();
         ctx.textAlign = 'left';
         ctx.fillText(Math.abs(lon).toFixed(2) + '°O', pt.x + 4, 14);
       }
 
-      const gw = toXY(Agronomia.FARMS['tacna-centro']);
+      const gw = toXY(gwFarm);
 
       // Anillos de cobertura SF7 / SF9 / SF12 centrados en GW Tacna Centro
       const rings = [
-        { km: 5.2, fill: 'rgba(182, 122, 37, 0.06)', stroke: '#b99352', label: 'SF12 · ≤ 5,2 km · SNR ≥ -20,0 dB' },
-        { km: 3.6, fill: 'rgba(34, 106, 83, 0.07)', stroke: '#4d9277', label: 'SF9 · ≤ 3,6 km · SNR ≥ -12,5 dB' },
-        { km: 2.3, fill: 'rgba(23, 100, 131, 0.09)', stroke: '#2e80a1', label: 'SF7 · ≤ 2,3 km · SNR ≥ -7,5 dB' }
+        { km: 5.2, fill: 'rgba(182, 122, 37, 0.05)', stroke: '#b99352', tag: 'SF12', legend: 'SF12 · ≤ 5,2 km · SNR ≥ -20,0 dB' },
+        { km: 3.6, fill: 'rgba(34, 106, 83, 0.07)', stroke: '#4d9277', tag: 'SF9', legend: 'SF9 · ≤ 3,6 km · SNR ≥ -12,5 dB' },
+        { km: 2.3, fill: 'rgba(23, 100, 131, 0.09)', stroke: '#2e80a1', tag: 'SF7', legend: 'SF7 · ≤ 2,3 km · SNR ≥ -7,5 dB' }
       ];
+      const tagAngle = 142 * Math.PI / 180;
       for (const ring of rings) {
         const rPx = ring.km * pxPerKm;
         ctx.save();
@@ -556,10 +592,12 @@ const Observabilidad = (() => {
         ctx.setLineDash([5, 4]);
         ctx.strokeStyle = ring.stroke; ctx.lineWidth = 1.2; ctx.stroke();
         ctx.restore();
-        drawBadge(ctx, gw.x + rPx * 0.62, gw.y - rPx * 0.66, ring.label, '#ffffffde', '#26493c', '#c8dad0');
+        const lx = gw.x + Math.cos(tagAngle) * rPx;
+        const ly = gw.y + Math.sin(tagAngle) * rPx;
+        drawBadge(ctx, lx, ly, ring.tag, '#ffffffde', '#26493c', ring.stroke);
       }
 
-      // Enlaces y parcelas
+      // Enlaces y badges RF desplazados fuera de líneas y nodos
       const pts = {};
       for (const [id, farm] of Object.entries(Agronomia.FARMS)) {
         const pt = toXY(farm);
@@ -568,10 +606,12 @@ const Observabilidad = (() => {
         const online = Boolean(connected && area?.online);
         if (id !== 'tacna-centro') {
           drawLink(ctx, pt, gw, null, online, !online, '#226a53');
-          const distKm = Agronomia.distanceBetween(Agronomia.FARMS['tacna-centro'], farm) / 1000;
+          const distKm = Agronomia.distanceBetween(gwFarm, farm) / 1000;
           const midX = (pt.x + gw.x) / 2, midY = (pt.y + gw.y) / 2;
           const rfText = area?.last?.rf ? 'SF' + area.last.rf.sf + ' · ' + area.last.rf.rssi + ' dBm' : format(distKm, 2) + ' km';
-          drawBadge(ctx, midX, midY, rfText, online ? '#e6f5ed' : '#eef2ef', '#174535', online ? '#9fd0b9' : '#cfd9d3');
+          const bx = id === 'tacna-este' ? midX : midX + 62;
+          const by = id === 'tacna-este' ? midY - 22 : midY;
+          drawBadge(ctx, bx, by, rfText, online ? '#e6f5ed' : '#eef2ef', '#174535', online ? '#9fd0b9' : '#cfd9d3');
         }
       }
 
@@ -593,6 +633,7 @@ const Observabilidad = (() => {
         }
       }
 
+      // Puntos y tarjetas cardinales sin solapamiento
       for (const [id, farm] of Object.entries(Agronomia.FARMS)) {
         const pt = pts[id];
         const area = areas.find(a => a.id === id);
@@ -603,22 +644,40 @@ const Observabilidad = (() => {
         ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
         ctx.restore();
 
-        const tx = pt.x + (id === 'tacna-este' ? -12 : 14);
-        ctx.textAlign = id === 'tacna-este' ? 'right' : 'left';
-        ctx.fillStyle = '#143328';
-        ctx.font = '700 12px system-ui, sans-serif';
-        ctx.fillText(farm.name + (id === 'tacna-centro' ? ' (Gateway + Wokwi)' : ''), tx, pt.y - 6);
-        ctx.font = '11px system-ui, sans-serif';
-        ctx.fillStyle = '#3f5b50';
-        const distKm = Agronomia.distanceBetween(Agronomia.FARMS['tacna-centro'], farm) / 1000;
+        const distKm = Agronomia.distanceBetween(gwFarm, farm) / 1000;
+        const title = id === 'tacna-centro' ? 'Tacna Centro (GW)' : farm.name;
         const sub = id === 'tacna-centro'
-          ? 'GW 70b3d57e · ESP32 HTTP'
+          ? '70b3d57e · ESP32'
           : format(distKm, 2) + ' km · ' + (area?.last?.source === 'lorawan' ? 'LoRaWAN' : area?.last?.source === 'packet-tracer' ? 'Packet Tracer' : 'Pendiente');
-        ctx.fillText(sub, tx, pt.y + 10);
+        const border = id === 'tacna-centro' ? '#95c4d6' : null;
+        if (id === 'tacna-centro') drawGeoCard(ctx, pt.x - 16, pt.y, 'right', title, sub, online, border);
+        else if (id === 'tacna-norte') drawGeoCard(ctx, pt.x, pt.y - 30, 'center', title, sub, online);
+        else if (id === 'tacna-sur') drawGeoCard(ctx, pt.x, pt.y + 30, 'center', title, sub, online);
+        else drawGeoCard(ctx, pt.x + 16, pt.y, 'left', title, sub, online);
       }
 
+      // Leyenda limpia de anillos arriba a la izquierda
+      roundRect(ctx, 14, 14, 214, 72, 7);
+      ctx.fillStyle = '#ffffffeb';
+      ctx.fill();
+      ctx.strokeStyle = '#cadbd0';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = '700 10px system-ui, sans-serif';
+      ctx.fillStyle = '#1b4235';
+      ctx.textAlign = 'left';
+      ctx.fillText('Anillos de sensibilidad RF', 24, 29);
+      ctx.font = '10px system-ui, sans-serif';
+      [...rings].reverse().forEach((ring, idx) => {
+        const ly = 45 + idx * 16;
+        ctx.fillStyle = ring.stroke;
+        ctx.beginPath(); ctx.arc(28, ly - 3, 3.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#335247';
+        ctx.fillText(ring.legend, 37, ly);
+      });
+
       // Escala en km y norte
-      const scaleX = w - 125, scaleY = h - 42;
+      const scaleX = w - 125, scaleY = h - 44;
       ctx.strokeStyle = '#1d4436'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(scaleX, scaleY); ctx.lineTo(scaleX + pxPerKm, scaleY);
       ctx.moveTo(scaleX, scaleY - 4); ctx.lineTo(scaleX, scaleY + 4);
@@ -627,6 +686,8 @@ const Observabilidad = (() => {
       ctx.fillStyle = '#1d4436'; ctx.font = '700 10px system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('1 km', scaleX + pxPerKm / 2, scaleY - 6);
       ctx.fillText('N ▲', w - 28, 22);
+
+      ctx.restore();
 
       roundRect(ctx, 10, h - 30, w - 20, 22, 6);
       ctx.fillStyle = activeSummary ? '#e6f3ec' : '#ebf1ec';
@@ -641,7 +702,7 @@ const Observabilidad = (() => {
       if (!canvas) return;
       const width = canvas.clientWidth;
       if (!width) return;
-      const height = canvas.clientHeight || 390;
+      const height = canvas.clientHeight || 460;
       const ratio = Math.min(devicePixelRatio || 1, 2);
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
         canvas.width = width * ratio;
