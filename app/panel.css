@@ -352,3 +352,69 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .report-card > summary { cursor: pointer; font-size: 13px; font-weight: 700; }
 .report-card #report-status { margin: 10px 0; }
 @media (max-width: 660px) { .analytics-grid { grid-template-columns: 1fr; } .analytics-heading { align-items: flex-start; flex-wrap: wrap; } }
+
+/* Visualizador LoRaWAN animado, espectro AU915 e inspector HEX RG3 */
+.network-toolbar { flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.network-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mode-switch { display: inline-flex; padding: 3px; background: #eaf1ec; border: 1px solid #c9dad0; border-radius: 8px; gap: 3px; }
+.mode-btn { border: 0; background: transparent; color: #315346; font: inherit; font-size: 12px; font-weight: 650; padding: 6px 11px; border-radius: 6px; cursor: pointer; }
+.mode-btn:hover { background: #dce8e1; }
+.mode-btn.is-active { background: #226a53; color: #fff; box-shadow: 0 1px 4px #153a2e28; }
+.network-stage-canvas { width: 100%; height: 390px; display: block; border-radius: 9px; border: 1px solid #cfe0d6; background: #f1f5ed; }
+
+.spectrum-wrap { margin-top: 12px; padding: 11px 12px; background: #f7faf7; border: 1px solid #dce8e0; border-radius: 8px; }
+.spectrum-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 8px; font-size: 12px; color: #1b4235; }
+.spectrum-head span { font-size: 11px; color: var(--muted); }
+.lora-spectrum { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; }
+.spectrum-ch { display: grid; gap: 4px; padding: 7px 6px; border: 1px solid #dce7df; border-radius: 7px; background: #fff; text-align: center; transition: border-color .2s, background-color .2s; }
+.spectrum-ch.is-active { border-color: #226a53; background: #e8f5ee; box-shadow: 0 0 0 2px #226a5324; }
+.spectrum-freq { font-size: 11px; font-weight: 700; color: #1a3f32; font-variant-numeric: tabular-nums; }
+.spectrum-bar-track { height: 22px; background: #edf3ee; border-radius: 4px; display: flex; align-items: flex-end; overflow: hidden; padding: 2px; }
+.spectrum-bar { width: 100%; background: #89b5a0; border-radius: 3px; min-height: 2px; transition: height .25s ease; }
+.spectrum-ch.is-active .spectrum-bar { background: #226a53; }
+.spectrum-meta { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.lora-inspector-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 15px; align-items: start; margin-top: 10px; }
+.lora-log-wrap { max-height: 440px; overflow: auto; border: 1px solid #e1ebe4; border-radius: 8px; }
+.lora-log-table tbody tr { cursor: pointer; }
+.lora-log-table tbody tr:hover { background: #eef6f1; }
+.lora-log-table tbody tr.is-selected { background: #e1f1e9; }
+.frame-play-btn { border: 1px solid #bfd3c6; background: #fff; color: #1f5c47; border-radius: 5px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.frame-play-btn:hover { background: #226a53; color: #fff; border-color: #226a53; }
+
+.lora-frame-detail { display: grid; gap: 11px; }
+.lora-empty { padding: 18px; border: 1px dashed #c8d9ce; border-radius: 8px; background: #f8fbf8; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.lora-layer-card { border: 1px solid #dce8e0; border-radius: 8px; padding: 11px 12px; background: #fafcfa; }
+.lora-layer-card h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #225444; }
+.layer-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.layer-kv div { background: #fff; border: 1px solid #e7efe9; border-radius: 6px; padding: 6px 8px; }
+.layer-kv dt { font-size: 10px; color: var(--muted); }
+.layer-kv dd { margin: 2px 0 0; font-size: 12px; font-weight: 700; color: #193e32; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.snr-margin-wrap { margin-top: 8px; font-size: 11px; color: #36564a; display: grid; gap: 4px; }
+.snr-margin-track { height: 7px; border-radius: 6px; background: #e8efe9; overflow: hidden; }
+.snr-margin-fill { height: 100%; border-radius: inherit; background: #226a53; }
+.snr-margin-fill.is-tight { background: #b67a25; }
+
+.hex-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.hex-tag { font-size: 10px; font-weight: 650; padding: 2px 7px; border-radius: 99px; border: 1px solid transparent; }
+.hex-grid { display: flex; flex-wrap: wrap; gap: 5px; font: 11px/1.25 Consolas, "IBM Plex Mono", monospace; }
+.hex-chip { display: grid; gap: 1px; padding: 4px 6px; border-radius: 5px; border: 1px solid #d5e1d9; }
+.hex-chip b { font-size: 11px; letter-spacing: .03em; }
+.hex-chip small { font-size: 9px; opacity: .85; font-family: system-ui, sans-serif; }
+.seg-ver { background: #e7eff8; border-color: #c2d6ed; color: #1e4874; }
+.seg-valve { background: #e4f3ec; border-color: #b7decb; color: #19543c; }
+.seg-air { background: #f4eef8; border-color: #d9c5e8; color: #54336e; }
+.seg-hyd { background: #e5f4f7; border-color: #b8dfea; color: #14546b; }
+.seg-time { background: #f5f2e6; border-color: #e2d8b4; color: #5c4b18; }
+.seg-adc { background: #f1f6f1; border-color: #cfe0d2; color: #244a39; }
+.seg-fault { background: #fce9e3; border-color: #eab9ab; color: #9a382b; }
+.decoded-summary { margin-top: 9px; font-size: 11px; line-height: 1.5; color: #294b3e; background: #fff; border: 1px solid #e5ede7; border-radius: 6px; padding: 7px 9px; }
+
+@media (max-width: 1050px) {
+  .lora-inspector-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .lora-spectrum { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .layer-kv { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .network-stage-canvas { height: 340px; }
+}

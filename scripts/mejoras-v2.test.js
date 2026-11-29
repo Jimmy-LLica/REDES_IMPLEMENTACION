@@ -216,3 +216,71 @@ test('Power BI conserva un enlace seguro y rechaza publicar o guardar destinos e
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('LoRaWAN.uplink adjunta rawHex y describeFrame desglosa los 46 bytes incluyendo averías', () => {
+  const input = packet({
+    sampledAt: time,
+    valve: 2,
+    soilLayout: 'parcela',
+    air: { temperature: -2.5, humidity: 64.5 },
+    raw: raw().map((v, i) => (i === 5 ? null : v))
+  });
+  const event = {
+    deviceInfo: { devEui: 'a840410000000001' },
+    devAddr: '26011abc',
+    fPort: 10,
+    fCnt: 7,
+    data: Buffer.from(lora.encode(input)).toString('base64'),
+    rxInfo: [{ gatewayId: '70b3d57ed006fc00', rssi: -88, snr: 5.5 }],
+    txInfo: { frequency: 915200000, modulation: { lora: { spreadingFactor: 7, bandwidth: 125000 } } }
+  };
+  const parsed = lora.uplink(event, time + 500);
+  assert.equal(parsed.rf.fPort, 10);
+  assert.equal(parsed.rf.devAddr, '26011abc');
+  assert.equal(parsed.rf.rawHex.length, 92);
+  const segments = lora.describeFrame(parsed.rf.rawHex);
+  assert.equal(segments.length, 8);
+  assert.equal(segments[0].bytes, '03');
+  assert.match(segments[1].detail, /S2/);
+  assert.match(segments[2].detail, /-2\.50/);
+  const adc = segments.find(s => s.key === 'adc');
+  assert.equal(adc.probes.length, 16);
+  assert.equal(adc.probes[5].fault, true);
+  assert.equal(adc.probes[5].hex, 'FFFF');
+  assert.equal(lora.describeFrame('bad'), null);
+});
+
+test('El controlador Node-RED acumula hasta 12 tramas LoRaWAN recientes sin duplicarlas', async () => {
+  const source = await fs.readFile(path.join(__dirname, 'controlador-node-red.js'), 'utf8');
+  const fn = new Function('msg', 'context', 'global', 'node', source);
+  const mem = new Map([
+    ['modelo', model],
+    ['telemetria', telemetry],
+    ['central', {}],
+    ['estado', model.create()],
+    ['bus', { boot: Date.now(), source: 'wokwi', packet: null, packets: 0, connected: false, frame: 0, ticks: 0, actions: 0, action: null }]
+  ]);
+  const context = { get: k => mem.get(k), set: (k, v) => mem.set(k, v) };
+  const global = { get: () => null };
+  const node = { status() {}, error(e) { throw new Error(e); } };
+  const baseSec = Math.floor(Date.now() / 1000) - 20;
+  for (let i = 0; i < 14; i++) {
+    const sampledAt = (baseSec + i) * 1000;
+    const payload = lora.uplink({
+      deviceInfo: { devEui: 'a840410000000003' },
+      devAddr: '01020304',
+      fPort: 10,
+      fCnt: i,
+      data: Buffer.from(lora.encode(packet({ sampledAt }))).toString('base64'),
+      rxInfo: [{ gatewayId: '70b3d57ed006fc00', rssi: -105, snr: -4 }],
+      txInfo: { frequency: lora.AU915_CHANNELS[i % 8] * 1e6, modulation: { lora: { spreadingFactor: 12, bandwidth: 125000 } } }
+    }, sampledAt + 200);
+    fn({ topic: 'lorawan', payload }, context, global, node);
+  }
+  const [, reply] = fn({ topic: 'estado-http', payload: {} }, context, global, node);
+  const frames = reply.payload.state.loraFrames;
+  assert.equal(frames.length, 12);
+  assert.equal(frames[0].rf.fcnt, 13);
+  assert.equal(frames[11].rf.fcnt, 2);
+  assert.equal(frames[0].rf.rawHex.length, 92);
+});

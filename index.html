@@ -74,9 +74,22 @@
         </div>
         <div class="network-grid">
           <article class="card analytics-wide">
-            <h2>Enlaces entre parcelas</h2>
-            <canvas id="network-map" style="width:100%;height:320px" aria-label="Ubicación de las cuatro parcelas y estado de sus enlaces"></canvas>
-            <p class="network-note">Esquema geográfico con coordenadas del escenario. Las líneas verdes indican telemetría vigente y las grises un enlace pendiente o vencido. El gateway está en Tacna Centro.</p>
+            <div class="card-heading network-toolbar">
+              <div><h2>Topología y tráfico LoRaWAN en vivo</h2><p>Recorrido por salto desde los nodos en campo hasta Node-RED y TimescaleDB, con espectro AU915.</p></div>
+              <div class="network-actions">
+                <div class="mode-switch" role="group" aria-label="Modo de visualización de red">
+                  <button type="button" class="mode-btn is-active" data-map-mode="topology" aria-pressed="true">Topología animada</button>
+                  <button type="button" class="mode-btn" data-map-mode="geo" aria-pressed="false">Mapa RF Tacna</button>
+                </div>
+                <button type="button" class="button outline" id="network-replay" disabled><svg><use href="#i-play"/></svg> Reproducir última trama</button>
+              </div>
+            </div>
+            <canvas id="network-map" class="network-stage-canvas" aria-label="Topología animada LoRaWAN y mapa de cobertura RF de las cuatro parcelas"></canvas>
+            <div class="spectrum-wrap">
+              <div class="spectrum-head"><strong>Espectro AU915 (Canales 0–7 · 125 kHz)</strong><span>Frecuencia activa y conteo de tramas recibidas por canal</span></div>
+              <div id="lora-spectrum" class="lora-spectrum" aria-label="Actividad por canal AU915"></div>
+            </div>
+            <p class="network-note">En Topología animada cada uplink dispara un paquete animado proporcional a su Time-on-Air (SF7–SF12). En Mapa RF Tacna se muestran las coordenadas reales y los anillos de sensibilidad del gateway.</p>
             <div id="network-evidence" role="status"></div>
             <details class="network-test"><summary>Alcance y verificación del plan v2</summary>
               <div class="table-scroll"><table class="network-table"><thead><tr><th>Mejora</th><th>Dónde comprobarla</th><th>Alcance actual</th></tr></thead><tbody>
@@ -129,6 +142,21 @@
             <tbody id="lab-link-rows"></tbody>
           </table></div>
           <p class="network-note">* Distancia de escenario al gateway de Tacna Centro. † Tiempo desde la adquisición hasta la recepción en Node-RED.</p>
+        </article>
+        <article class="card network-readings" id="lora-inspector-card">
+          <div class="card-heading">
+            <div><h2>Inspector de tramas LoRaWAN en vivo · Sniffer RG3</h2><p>Últimos uplinks recibidos por ChirpStack → MQTT → Node-RED. Selecciona una fila para inspeccionar PHY, MAC y los 46 bytes binarios.</p></div>
+            <span class="pill neutral" id="lora-frame-count"><i></i><span>0 tramas</span></span>
+          </div>
+          <div class="lora-inspector-grid">
+            <div class="table-scroll lora-log-wrap">
+              <table class="network-table lora-log-table">
+                <thead><tr><th>Hora</th><th>Parcela</th><th>FCnt</th><th>SF · MHz</th><th>RSSI / SNR</th><th>ToA</th><th>Animar</th></tr></thead>
+                <tbody id="lora-frame-rows"></tbody>
+              </table>
+            </div>
+            <div id="lora-frame-detail" class="lora-frame-detail" aria-live="polite"></div>
+          </div>
         </article>
         <article class="card network-readings">
           <div class="card-heading"><div><h2>Pruebas de conectividad</h2><p>Registra el estado normal, aplica el cambio y toma otra observación al recuperar el enlace.</p></div></div>

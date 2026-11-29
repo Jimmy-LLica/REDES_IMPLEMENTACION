@@ -58,7 +58,8 @@ if (command) {
 
 if (topic === 'central-http') {
   return [null, httpReply(200, { updatedAt: now, areas: telemetry.summary(central, now), storage: persistence?.status() || null,
-    mqtt: bus.mqtt || null, packetTracer: bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null }), null];
+    mqtt: bus.mqtt || null, loraFrames: bus.loraFrames || [],
+    packetTracer: bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null }), null];
 }
 
 if (topic === 'red-status-http') {
@@ -101,6 +102,25 @@ if (topic === 'esp32' || topic === 'red-http' || topic === 'lorawan') {
     // En una instalación importada sin el almacén opcional, central sigue en memoria.
   }
   persistence?.record(msg.payload.farm, result.packet).catch(error => node.error('Cola SQL: ' + error.message));
+  if (source === 'lorawan' && result.packet.rf) {
+    const r = result.packet.rf;
+    const frame = {
+      id: r.devEui + ':' + result.packet.boot + ':' + r.fcnt,
+      at: now,
+      sampledAt: result.packet.sampledAt,
+      farm: msg.payload.farm,
+      seq: result.packet.seq,
+      valve: result.packet.valve,
+      flow: result.packet.flow,
+      pressure: result.packet.pressure,
+      air: result.packet.air,
+      soil: result.packet.soil,
+      soilTypes: result.packet.sectors ? result.packet.sectors.map(s => s.type) : null,
+      validProbes: result.packet.sectors ? result.packet.sectors.reduce((acc, s) => acc + s.sensors.filter(p => p.valid).length, 0) : null,
+      rf: { ...r }
+    };
+    bus.loraFrames = [frame, ...(bus.loraFrames || []).filter(item => item.id !== frame.id)].slice(0, 12);
+  }
   if (source !== 'wokwi') {
     return [null, msg.res ? httpReply(200, { ok: true, farm: msg.payload.farm, packets: result.entry.packets }) : null, {
       topic: source, payload: { parcela: msg.payload.farm, secuencia: result.packet.seq, paquetes: result.entry.packets }
@@ -163,6 +183,7 @@ snapshot.transport = {
 snapshot.central = telemetry.summary(central, now);
 snapshot.storage = persistence?.status() || null;
 snapshot.mqtt = bus.mqtt || null;
+snapshot.loraFrames = bus.loraFrames || [];
 snapshot.packetTracer = bus.packetTracer ? { ...bus.packetTracer, online: now - bus.packetTracer.at < 9000 } : null;
 
 if (topic === 'estado-http') {
