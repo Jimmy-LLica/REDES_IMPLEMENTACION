@@ -18,3 +18,8 @@ replace('simulator/components/device/api.go', 'lorawan.DwellTime400ms', 'lorawan
 replace('simulator/components/device/api.go',
         'd.Info.Configuration.Channels = d.Info.Configuration.Region.GetChannels()',
         'd.Info.Configuration.Channels = d.Info.Configuration.Region.GetChannels()\n\tfor i := range d.Info.Configuration.Channels { if i > 7 { d.Info.Configuration.Channels[i].Active = false; d.Info.Configuration.Channels[i].EnableUplink = false } }')
+# RX1 AU915 usa los ocho canales descendentes, almacenados tras los 72 ascendentes.
+replace('simulator/components/device/regional_parameters/au915_928.go',
+        'newIndexChannel := indexChannel % 8', 'newIndexChannel := 72 + indexChannel % 8')
+replace('simulator/components/device/regional_parameters/au915_928.go',
+        'DataRateRx1 := uint8(0)', 'DataRateRx1 := uint8(8)')

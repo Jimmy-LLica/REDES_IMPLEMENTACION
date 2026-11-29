@@ -21,6 +21,8 @@ function devices() {
         supportedClassB: false, supportedClassC: false, dataRate: [5, 3, 0][i], rx1DROffset: 0, nbRetransmission: 1 },
       status: { active: true, mtype: 'UnConfirmedDataUp', base64: true,
         payload: Buffer.from(lora.encode(packet)).toString('base64'), infoUplink: { fport: 10, fcnt: 0 }, fcntDown: 0 },
+      rxs: [{ delay: 1000, durationOpen: 1000 },
+        { channel: { freqDownlink: 923300000 }, delay: 2000, durationOpen: 1000, dataRate: 8 }],
       location: { latitude: p.lat, longitude: p.lon, altitude: 550 }
     } } };
   });

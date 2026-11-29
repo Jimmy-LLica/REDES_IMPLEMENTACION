@@ -36,6 +36,7 @@ services:
     environment:
       RG_DB_PASSWORD: ${RG_DB_PASSWORD}
       RG_API_SECRET: ${RG_API_SECRET}
+      MQTT_BROKER_HOST: mosquitto
     volumes: ["./chirpstack:/etc/chirpstack:ro"]
   gateway-bridge:
     restart: unless-stopped
