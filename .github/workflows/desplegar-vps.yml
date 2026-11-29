@@ -29,6 +29,7 @@ jobs:
           bash -n integrations/actualizar-vps.sh
           bash -n integrations/instalar-vps.sh
           bash -n integrations/desplegar.sh
+          bash -n integrations/iniciar-lorawan.sh
           bash -n integrations/portal-vps.sh
           bash -n integrations/preparar-simuladores-vps.sh
           node --version
@@ -76,3 +77,25 @@ jobs:
         run: |
           npm ci --prefix integrations --ignore-scripts --no-audit --no-fund
           node integrations/probar-sql.js
+      - name: Verificar uplinks LoRaWAN de extremo a extremo
+        timeout-minutes: 12
+        run: |
+          compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps)
+          "${compose[@]}" up -d --build node-red rest-api lwn
+          root="$RUNNER_TEMP/riegoguard-smoke"
+          folder="$GITHUB_WORKSPACE"
+          source integrations/iniciar-lorawan.sh
+          iniciar_lorawan
+          for attempt in $(seq 1 36); do
+            if "${compose[@]}" exec -T node-red node -e '
+              fetch("http://127.0.0.1:1880/riegoguard/estado")
+                .then(r => r.json()).then(({state}) => {
+                  const farms = state.central.filter(p => p.online && p.last?.source === "lorawan");
+                  console.log("Parcelas LoRaWAN vigentes:", farms.map(p => p.id).join(", "));
+                  if (farms.length !== 3 || !state.storage.connected) process.exitCode = 1;
+                }).catch(e => { console.error(e.message); process.exitCode = 1; });
+            '; then exit 0; fi
+            sleep 5
+          done
+          "${compose[@]}" logs --tail=70 node-red chirpstack gateway-bridge lwn
+          exit 1

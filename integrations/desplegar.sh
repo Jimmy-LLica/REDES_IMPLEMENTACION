@@ -68,6 +68,8 @@ trap 'rollback; exit 1' ERR
 for file in 001-esquema.sql 002-dimensiones.sql; do
   "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U riegoguard -d riegoguard < "$folder/integrations/sql/$file"
 done
+source "$folder/integrations/iniciar-lorawan.sh"
+iniciar_lorawan
 for attempt in $(seq 1 40); do
   if "${compose[@]}" exec -T node-red node -e '
     fetch("http://127.0.0.1:1880/riegoguard/estado", { signal: AbortSignal.timeout(4000) })

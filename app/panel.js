@@ -459,6 +459,7 @@
     set('esp-soil', packet && data.measured ? soilText(data.sectors.map((sector) => sector.valid ? sector.moisture : null), 2) : '—');
     set('action-count', active ? format(transport.actions) : '—');
     set('last-action', active ? (actionLabels[transport.action] || 'En espera') : '—');
+    if (activeView === 'integration') observability.sensors(data);
   }
 
   function renderCentral(data) {
@@ -556,6 +557,7 @@
   }
 
   function renderNetwork(data) {
+    observability.network(data, serverMode && live());
     const { connected, gateway, mqtt, areas } = readNetwork(data);
     const badge = (id, text, style) => {
       set(id, text);
@@ -714,6 +716,8 @@
     names: Object.fromEntries(Object.entries(Agronomia.FARMS).map(([id, farm]) => [id, farm.name.replace('Tacna ', '')])),
     sources: sourceNames
   });
+  const observability = Observabilidad.create({ find, format });
+  find('sensor-farm').addEventListener('change', () => observability.sensors(current));
   registerControls();
   render(RiegoGuard.snapshot(state));
   const requestedView = new URL(location.href).searchParams.get('view');

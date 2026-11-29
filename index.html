@@ -73,6 +73,24 @@
           <button class="button outline" id="network-export" disabled><svg><use href="#i-download"/></svg> Descargar observaciones</button>
         </div>
         <div class="network-grid">
+          <article class="card analytics-wide">
+            <h2>Enlaces entre parcelas</h2>
+            <canvas id="network-map" style="width:100%;height:320px" aria-label="Ubicación de las cuatro parcelas y estado de sus enlaces"></canvas>
+            <p class="network-note">Esquema geográfico con coordenadas del escenario. Las líneas verdes indican telemetría vigente y las grises un enlace pendiente o vencido. El gateway está en Tacna Centro.</p>
+            <div id="network-evidence" role="status"></div>
+            <details class="network-test"><summary>Alcance y verificación del plan v2</summary>
+              <div class="table-scroll"><table class="network-table"><thead><tr><th>Mejora</th><th>Dónde comprobarla</th><th>Alcance actual</th></tr></thead><tbody>
+                <tr><th>LoRaWAN y MQTT</th><td>Redes · recepción por parcela</td><td>OTAA, gateway, ChirpStack y suscripción MQTT. Verifica uplinks vigentes de Norte, Sur y Este.</td></tr>
+                <tr><th>Packet Tracer</th><td>Redes · diagnóstico y pruebas de corte</td><td>Tres routers OSPF, enlace de respaldo y pasarela HTTPS. LoRaWAN tiene prioridad si ambas fuentes envían la misma parcela.</td></tr>
+                <tr><th>Cuatro parcelas y 64 sondas</th><td>Enlace ESP32 · selecciona cada parcela</td><td>16 ADC por parcela en v3. Un fallo tolerado por sector, dos fallos inhiben el sector. Las lecturas vencidas quedan identificadas.</td></tr>
+                <tr><th>Suelos y cobertura</th><td>Parcela 3D · selecciona la parcela; Central · despliega cobertura</td><td>Cuatro perfiles, bandas y calibración independientes. El radio es un supuesto geométrico y el porcentaje representa disponibilidad de sondas.</td></tr>
+                <tr><th>Histórico y gráficos</th><td>Central · estado SQL; Analítica · parcela y periodo</td><td>Cola en disco, PostgreSQL y TimescaleDB. Gráficos web de redes, agua y sensores. La recepción de paquetes alimenta el histórico.</td></tr>
+                <tr><th>RF y payload</th><td>Redes · RSSI, SNR, SF, ToA y FCnt</td><td>46 bytes de aplicación para 16 ADC. RSSI, SNR y colisiones son aproximaciones del modelo de radio. Entrega estimada entre tramas de una sesión.</td></tr>
+                <tr><th>Comparativa E4</th><td>Comparativa E4 · captura con Wokwi vigente</td><td>Proyección de siete días desde la captura actual, con las mismas condiciones iniciales para ambas estrategias.</td></tr>
+                <tr><th>Puntos pendientes del plan original</th><td>Para ampliar y validar</td><td>Mapa cartográfico base, medición de error frente a humedad de referencia y gráfico de deriva térmica, evaluación completa de colisiones y cobertura agronómica de campo. El informe Microsoft publicado sigue siendo opcional.</td></tr>
+              </tbody></table></div>
+            </details>
+          </article>
           <article class="card">
             <div class="card-heading"><div><h2>Packet Tracer</h2><p>IPv4 · OSPF · HTTP</p></div><span class="pill neutral" id="lab-packet">Sin diagnóstico</span></div>
             <ol class="network-path" aria-label="Ruta de Packet Tracer">
@@ -230,6 +248,19 @@
           <div><h1 id="integration-title">Enlace ESP32</h1><p>Comprueba las tramas que llegan al panel y la confirmación de las válvulas.</p></div>
           <span class="pill neutral" id="esp-pill"><i></i><span id="esp-status">En espera</span></span>
         </div>
+        <article class="card network-readings">
+          <h2>Matriz de sensores por parcela</h2>
+          <label for="sensor-farm">Parcela</label>
+          <select id="sensor-farm"><option value="tacna-centro">Tacna Centro · Wokwi</option><option value="tacna-norte">Tacna Norte</option><option value="tacna-sur">Tacna Sur</option><option value="tacna-este">Tacna Este</option></select>
+          <p id="sensor-health" role="status"></p>
+          <div class="table-scroll"><table class="network-table"><thead><tr><th>Sonda</th><th>Suelo</th><th>ADC crudo</th><th>Humedad VWC</th><th>Banda</th><th>Estado</th></tr></thead><tbody id="sensor-rows"></tbody></table></div>
+          <details class="network-test"><summary>Prueba de sensores y pérdida de Wi-Fi en Wokwi</summary>
+            <p>Descarga el proyecto actualizado desde esta página y ejecútalo. Las 16 perillas S1-H1 a S4-H4 representan sondas capacitivas. Un ADC mayor representa suelo más seco. El multiplexor selecciona un canal y el ADS1115 funcional lo entrega por I²C al ESP32.</p>
+            <p>En cualquiera de los cuatro sectores, lleva una perilla al extremo 0 o 4095 ADC para representar una avería. Deben quedar 3/4 sondas válidas, con alerta. Con dos averías, ese sector queda inhibido. Restablece las perillas para recuperar las lecturas.</p>
+            <p>Detén Wokwi para probar la pérdida total del dispositivo. La telemetría vence y se inhibe el control. Al volver a iniciarlo, comprueba la nueva sesión, la edad de la muestra y la confirmación de válvula. El botón de conexión del panel actúa sobre el envío de eventos.</p>
+          </details>
+          <p class="network-note">Los radios de 3,54 m y los porcentajes por sonda son supuestos geométricos de ensayo. Las curvas requieren calibración de campo para un sistema físico.</p>
+        </article>
         <div class="integration-grid">
           <section class="card integration-card" aria-labelledby="link-title">
             <div class="control-heading"><span class="metric-icon green"><svg><use href="#i-chip"/></svg></span><div><h2 id="link-title">Fuente de control</h2><p id="link-subtitle">Demo en navegador</p></div></div>
@@ -353,6 +384,7 @@
   <script src="app/lorawan.js"></script>
   <script src="app/parcela3d.js"></script>
   <script src="app/graficos.js"></script>
+  <script src="app/observabilidad.js"></script>
   <script src="app/panel.js"></script>
 </body>
 </html>

@@ -17,7 +17,6 @@ constexpr char endpoint[] = "http://host.wokwi.internal:1880/riegoguard/esp32";
 #endif
 constexpr char farm[] = "tacna-centro";
 constexpr uint8_t valves[] = {16, 17, 18, 19};
-constexpr uint8_t soilPins[] = {32, 33, 36, 39};
 constexpr uint8_t muxPins[] = {12, 13, 14, 27};
 constexpr uint8_t flowPin = 34;
 constexpr uint8_t pressurePin = 35;
@@ -86,12 +85,16 @@ void exchange() {
   const float flow = analogRead(flowPin) * (12.0f / 4095.0f);
   const float pressure = analogRead(pressurePin) * (1.8f / 4095.0f);
   const bool layoutPresent = digitalRead(layoutPin) == LOW;
-  char soil[4][16] = {"v3", "v3", "v3", "v3"};
+  uint8_t validSensors[4] = {0};
+  int readings[16];
+  for (auto &reading : readings) reading = -1;
   char raw[180] = "";
   size_t used = 0;
   if (layoutPresent) {
     for (uint8_t i = 0; i < 16; i++) {
       const int adc = readSoil(i);
+      readings[i] = adc;
+      if (adc > 0 && adc < 4095) validSensors[i / 4]++;
       if (adc < 0) used += snprintf(raw + used, sizeof(raw) - used, "%snull", i ? "," : "");
       else used += snprintf(raw + used, sizeof(raw) - used, "%s%d", i ? "," : "", adc);
     }
@@ -140,8 +143,14 @@ void exchange() {
       epochBase = epoch;
       clockBase = lastCommand;
       linked = true;
-      Serial.printf("Trama %lu | válvula %d | caudal %.2f L/min | presión %.2f bar | suelo %s / %s / %s / %s %% | aire %s C, %s %%\n",
-                    frame, confirmedValve(), flow, pressure, soil[0], soil[1], soil[2], soil[3], temp, rh);
+      Serial.printf("HTTP 200 | secuencia %lu | trama %lu | válvula GPIO S%d | caudal %.2f L/min | presión %.2f bar | aire %s C, %s %%\n",
+                    static_cast<unsigned long>(sequence), frame, confirmedValve(), flow, pressure, temp, rh);
+      for (uint8_t sector = 0; sector < 4; sector++) {
+        Serial.printf("S%d | ADC H1-H4: ", sector + 1);
+        for (uint8_t j = 0; j < 4; j++) Serial.printf("%d%s", readings[sector * 4 + j], j == 3 ? "" : ", ");
+        Serial.printf(" | sondas válidas %d/4 | %s\n", validSensors[sector],
+                      validSensors[sector] == 4 ? "operativo" : validSensors[sector] == 3 ? "mantenimiento" : "sector inhibido");
+      }
     }
   } else {
     Serial.printf("Sin respuesta de Node-RED (HTTP %d)\n", code);
@@ -174,6 +183,8 @@ void setup() {
   WiFi.setAutoReconnect(true);
   WiFi.begin("Wokwi-GUEST", "", 6);
   Serial.println("RiegoGuard ESP32 · Conectando a Wokwi-GUEST");
+  Serial.println("16 sondas ADC -> CD74HC4067 funcional -> ADS1115 I2C 0x48 -> ESP32 -> HTTP(S) -> Node-RED");
+  Serial.println("S1 arenoso | S2 franco-arenoso | S3 franco | S4 franco-arcilloso. ADC mayor = más seco. Extremos 0/4095 = avería.");
 }
 
 void loop() {
