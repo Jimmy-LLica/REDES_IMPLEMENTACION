@@ -7,7 +7,7 @@ https://{$RG_PUBLIC_HOST} {
 	tls /etc/caddy/riegoguard.crt /etc/caddy/riegoguard.key
 	encode zstd gzip
 	header {
-		Referrer-Policy no-referrer
+		Referrer-Policy strict-origin-when-cross-origin
 		X-Content-Type-Options nosniff
 	}
 

@@ -32,3 +32,13 @@ replace('simulator/components/device/createRXPK.go',
 replace('simulator/components/device/otaa.go',
         'd.Print("Joined", nil, util.PrintBoth)',
         'd.Info.Status.DataRate = d.Info.Configuration.DataRateInitial\n\t\t\td.Print("Joined", nil, util.PrintBoth)')
+# Usa tiles HTTPS compatibles con el proxy inverso y centra el mapa inicial en Tacna.
+replace('webserver/public/js/custom/custom.js',
+        "var osmUrl='http://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';",
+        "var osmUrl='https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';")
+replace('webserver/public/js/custom/custom.js',
+        "var osmAttrib='&copy; <a href=\"http://osm.org/copyright\">OpenStreetMap</a> contributors'",
+        "var osmAttrib='&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors &copy; <a href=\"https://carto.com/attributions\">CARTO</a>'")
+replace('webserver/public/js/custom/custom.js',
+        "MapHome = new L.Map('map-home').addLayer(osmHome).setView([CoordDefault,CoordDefault], 1);",
+        "MapHome = new L.Map('map-home').addLayer(osmHome).setView([-18.0146, -70.2536], 12);")
