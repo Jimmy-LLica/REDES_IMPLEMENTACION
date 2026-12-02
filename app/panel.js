@@ -726,6 +726,7 @@
     find('native-link').hidden = webPortal;
     set('network-http', webPortal ? 'POST HTTPS' : 'POST HTTP');
     find('simulator-downloads').hidden = !webPortal;
+    find('lora-console-links').hidden = !webPortal;
     find('editor-link').hidden = webPortal;
     const base = new URL(document.baseURI);
     const port = base.port || (base.protocol === 'https:' ? '443' : '80');

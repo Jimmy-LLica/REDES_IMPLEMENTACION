@@ -34,12 +34,62 @@ https://{$RG_PUBLIC_HOST} {
 		reverse_proxy node-red:1880
 	}
 
+	@chirpstackGrpcBasic {
+		method POST
+		path /api.*
+		header Origin https://{$RG_PUBLIC_HOST}:{$RG_PUBLIC_PORT}
+		header Authorization "Basic *"
+	}
+	@chirpstackGrpc {
+		method POST
+		path /api.*
+		header Origin https://{$RG_PUBLIC_HOST}:{$RG_PUBLIC_PORT}
+		not header Authorization "Basic *"
+	}
+	handle @chirpstackGrpcBasic {
+		reverse_proxy chirpstack:8080 {
+			header_up -Authorization
+			flush_interval -1
+		}
+	}
+	handle @chirpstackGrpc {
+		reverse_proxy chirpstack:8080 {
+			flush_interval -1
+		}
+	}
+
 	handle {
 		basic_auth {
 			operador {$RG_PORTAL_HASH}
 		}
 		route {
 			redir / /riegoguard/panel 302
+			redir /lwn /dashboard/ 302
+			redir /lwn/* /dashboard/ 302
+			redir /dashboard /dashboard/ 302
+			@chirpstackEntry {
+				method GET HEAD
+				path /chirpstack /chirpstack/
+			}
+			handle @chirpstackEntry {
+				rewrite * /
+				reverse_proxy chirpstack:8080 {
+					header_up -Authorization
+				}
+			}
+			@chirpstackAssets {
+				method GET HEAD
+				path /assets/* /integrations/* /icon.png /logo.png /favicon.ico /robots.txt
+			}
+			reverse_proxy @chirpstackAssets chirpstack:8080 {
+				header_up -Authorization
+			}
+			@lwn {
+				path /dashboard/* /api/* /socket.io /socket.io/*
+			}
+			reverse_proxy @lwn lwn:8000 {
+				header_up -Authorization
+			}
 			@downloads {
 				method GET HEAD
 				path /descargas/RiegoGuard-Wokwi.zip /descargas/RiegoGuard-Red.pkt

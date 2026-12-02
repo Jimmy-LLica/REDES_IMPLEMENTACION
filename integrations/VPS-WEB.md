@@ -144,6 +144,13 @@ unset RG_CHIRPSTACK_TOKEN
 
 Confirma el registro y la recepción de tramas en **Central de parcelas**. Puedes ver los logs en el VPS con `"${compose[@]}" logs --tail=100 chirpstack gateway-bridge lwn node-red`. [CLI oficial de ChirpStack](https://www.chirpstack.io/docs/chirpstack/use/cli-commands.html)
 
+## Consolas oficiales de LWN-Simulator y ChirpStack v4
+
+El mismo puerto HTTPS (`8443`, protegido con el usuario `operador`) expone directamente las dos interfaces web reales de la red LoRaWAN sin necesidad de abrir puertos adicionales ni túneles SSH:
+
+- **Mapa interactivo LWN-Simulator:** `https://IP_PUBLICA:8443/lwn` (también accesible desde la pestaña **Redes → LoRaWAN y MQTT → Abrir mapa LWN-Simulator**). Permite encender o apagar nodos, moverlos en el mapa o cambiar su *Spreading Factor* y ver el efecto en vivo en RiegoGuard.
+- **Consola oficial ChirpStack v4:** `https://IP_PUBLICA:8443/chirpstack` (accesible desde **Redes → LoRaWAN y MQTT → Abrir consola ChirpStack v4**). Permite inspeccionar en vivo **Gateways → LoRaWAN frames** y **Applications → RiegoGuard Tacna**. Una instalación nueva de ChirpStack utiliza el acceso inicial documentado `admin` / `admin`; cámbialo en **Users → admin** al ingresar por primera vez.
+
 ## Enlace opcional de Power BI Service
 
 La vista **Analítica** muestra los gráficos nativos con datos del PostgreSQL del VPS. Para esta vista basta el navegador. Si quieres añadir un informe de Microsoft, el proyecto `integrations/powerbi/RiegoGuard.pbip` contiene las tres páginas para autoría. Un autor con acceso a Power BI Service publica el informe y los permisos de lectura desde su espacio de trabajo. Para que el servicio actualice el modelo, debe tener una conexión de datos soportada que alcance PostgreSQL. `localhost:5433` es el origen del modo de autoría por túnel y debe reemplazarse en el modelo publicado. Con PostgreSQL en una red privada, el servicio necesita un gateway de datos compatible o un origen de datos accesible desde Power BI Service. El portal conserva SQL en la red privada del VPS.

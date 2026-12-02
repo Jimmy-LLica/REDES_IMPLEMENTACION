@@ -70,7 +70,11 @@ jobs:
           tls=(--noproxy '*' --cacert "$cert" --connect-to "$RG_PUBLIC_HOST:$RG_PUBLIC_PORT:127.0.0.1:$RG_PUBLIC_PORT")
           curl "${tls[@]}" --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 --silent --show-error --output /dev/null "$sitio/"
           test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/riegoguard/panel")" = 401
+          test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/chirpstack")" = 401
+          test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/lwn")" = 401
+          test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/api/status")" = 401
           test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -o /dev/null -w '%{http_code}' "$sitio/")" = 302
+          test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -o /dev/null -w '%{http_code}' "$sitio/lwn")" = 302
       - name: Probar PostgreSQL y TimescaleDB reales
         env:
           RG_DATABASE_URL: postgres://riegoguard:riegoguard-ci-efimero@127.0.0.1:5432/riegoguard
@@ -79,6 +83,11 @@ jobs:
           node integrations/probar-sql.js
       - name: Verificar uplinks LoRaWAN de extremo a extremo
         timeout-minutes: 12
+        env:
+          RG_PUBLIC_HOST: 203.0.113.27
+          RG_PUBLIC_PORT: 8443
+          RG_WOKWI_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+          RG_PACKET_TRACER_KEY: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
         run: |
           compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps)
           "${compose[@]}" up -d --build node-red rest-api lwn
@@ -86,6 +95,7 @@ jobs:
           folder="$GITHUB_WORKSPACE"
           source integrations/iniciar-lorawan.sh
           iniciar_lorawan
+          ready=0
           for attempt in $(seq 1 36); do
             if "${compose[@]}" exec -T node-red node -e '
               fetch("http://127.0.0.1:1880/riegoguard/estado")
@@ -94,8 +104,25 @@ jobs:
                   console.log("Parcelas LoRaWAN vigentes:", farms.map(p => p.id).join(", "));
                   if (farms.length !== 3 || !state.storage.connected) process.exitCode = 1;
                 }).catch(e => { console.error(e.message); process.exitCode = 1; });
-            '; then exit 0; fi
+            '; then ready=1; break; fi
             sleep 5
           done
-          "${compose[@]}" logs --tail=70 node-red chirpstack gateway-bridge lwn
-          exit 1
+          if (( ready != 1 )); then
+            "${compose[@]}" logs --tail=70 node-red chirpstack gateway-bridge lwn
+            exit 1
+          fi
+          source integrations/portal-vps.sh
+          export RG_TLS_DIR="$(mktemp -d)"
+          portal_certificado "$RG_PUBLIC_HOST" "$RG_TLS_DIR"
+          export RG_PORTAL_HASH="$(docker run --rm caddy:2.10-alpine caddy hash-password --plaintext clave-efimera-ci)"
+          portal_compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps --profile web)
+          "${portal_compose[@]}" run --detach --no-deps --service-ports --name rg-ci-portal portal
+          trap 'status=$?; if (( status != 0 )); then docker logs rg-ci-portal || true; fi; docker rm -f rg-ci-portal >/dev/null 2>&1 || true' EXIT
+          sitio="https://$RG_PUBLIC_HOST:$RG_PUBLIC_PORT"
+          tls=(--noproxy '*' --cacert "$RG_TLS_DIR/RiegoGuard-CA.crt" --connect-to "$RG_PUBLIC_HOST:$RG_PUBLIC_PORT:127.0.0.1:$RG_PUBLIC_PORT")
+          curl "${tls[@]}" --retry 10 --retry-all-errors --retry-delay 1 --max-time 3 --silent --show-error --output /dev/null "$sitio/"
+          curl "${tls[@]}" -fsS -u operador:clave-efimera-ci "$sitio/dashboard/" | grep -q 'LWN Simulator'
+          test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -o /dev/null -w '%{http_code}' "$sitio/api/status")" = 200
+          curl "${tls[@]}" -fsS -u operador:clave-efimera-ci "$sitio/chirpstack" | grep -q 'ChirpStack'
+          test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -H "Origin: $sitio" -H 'Content-Type: application/grpc-web-text' --data-raw 'AAAAAAA=' -o /dev/null -w '%{http_code}' "$sitio/api.InternalService/Settings")" = 200
+          test "$(curl "${tls[@]}" -sS -H 'Content-Type: application/grpc-web-text' --data-raw 'AAAAAAA=' -o /dev/null -w '%{http_code}' "$sitio/api.InternalService/Settings")" = 401
