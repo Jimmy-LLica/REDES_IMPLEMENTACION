@@ -386,22 +386,29 @@ function runMqttExchange(host, port, fn, timeoutMs = 2500) {
     const readPacket = expectedType => new Promise((res, rej) => {
       const check = () => {
         try {
-          const parsed = parseMqtt5Packet(buffer);
-          if (!parsed) return false;
-          buffer = buffer.subarray(parsed.totalLength);
-          if (expectedType != null && parsed.packetType !== expectedType) {
-            rej(new Error(`Paquete MQTT inesperado: tipo ${parsed.packetType}, esperado ${expectedType}`));
+          while (true) {
+            const parsed = parseMqtt5Packet(buffer);
+            if (!parsed) return false;
+            buffer = buffer.subarray(parsed.totalLength);
+            if (expectedType != null && parsed.packetType !== expectedType) {
+              // Ignorar PUBLISH entrantes en suscripciones activas mientras esperamos SUBACK/PUBACK.
+              if (parsed.packetType === 3) continue;
+              waiter = null;
+              rej(new Error(`Paquete MQTT inesperado: tipo ${parsed.packetType}, esperado ${expectedType}`));
+              return true;
+            }
+            waiter = null;
+            res(parsed);
             return true;
           }
-          res(parsed);
-          return true;
         } catch (err) {
+          waiter = null;
           rej(err);
           return true;
         }
       };
       if (check()) return;
-      waiter = { resolve: () => check(), reject: rej };
+      waiter = { resolve: check, reject: rej };
     });
 
     sock.setTimeout(timeoutMs);
@@ -409,13 +416,7 @@ function runMqttExchange(host, port, fn, timeoutMs = 2500) {
     sock.once('error', err => fail(new Error(err.code || err.message)));
     sock.on('data', chunk => {
       buffer = Buffer.concat([buffer, chunk]);
-      if (waiter) {
-        const current = waiter;
-        if (parseMqtt5Packet(buffer)) {
-          waiter = null;
-          current.resolve();
-        }
-      }
+      if (waiter) waiter.resolve();
     });
     sock.once('connect', async () => {
       try {
@@ -1362,7 +1363,10 @@ function create({
     };
 
     if (persistence?.recordBaseline && persistence.status?.().enabled) {
-      persistence.recordBaseline(ts, probes).catch(() => {});
+      try {
+        await persistence.recordBaseline(ts, probes);
+        if (persistence.flush) await persistence.flush();
+      } catch {}
     }
     lastResult = payload;
     return payload;
