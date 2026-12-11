@@ -176,3 +176,15 @@ jobs:
             }
             console.log('BASELINE_ENDPOINT_OK', b.probes.length);
           "
+          test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/riegoguard/red/prueba?tipo=mqtt-aaa")" = 401
+          for tipo in "mqtt-aaa" "dns&host=all&record=ALL" "vlsm" "transporte" "sql-historico"; do
+            curl "${tls[@]}" -fsS -u operador:clave-efimera-ci "$sitio/riegoguard/red/prueba?tipo=$tipo" | node -e "
+              const { tipo, result } = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+              if (tipo === 'mqtt-aaa' && !result?.allPassed) { console.error(result); process.exit(1); }
+              if (tipo === 'dns' && (!result?.ok || !(result.records?.length >= 20))) { console.error(result); process.exit(1); }
+              if (tipo === 'vlsm' && (!result?.allPassed || !(result.blockPassed >= 2))) { console.error(result); process.exit(1); }
+              if (tipo === 'transporte' && (!result?.tlsAudit?.authProtected || !result?.sockets?.every(s => s.ok))) { console.error(result); process.exit(1); }
+              if (tipo === 'sql-historico' && (!result?.connected || !(result?.totals?.linea_base >= 1))) { console.error(result); process.exit(1); }
+              console.log('PRUEBA_SI882_OK', tipo);
+            "
+          done

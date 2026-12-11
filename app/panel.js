@@ -235,6 +235,19 @@
     find('network-capture').addEventListener('click', captureNetwork);
     find('network-export').addEventListener('click', exportNetwork);
     find('baseline-refresh').addEventListener('click', () => loadBaseline(true));
+    document.querySelectorAll('[data-lab-tab]').forEach(tab =>
+      tab.addEventListener('click', () => switchLabTab(tab.dataset.labTab))
+    );
+    document.querySelectorAll('[data-lab-run]').forEach(btn =>
+      btn.addEventListener('click', () => runSi882Test(btn.dataset.labRun))
+    );
+    find('lab-run-all')?.addEventListener('click', runAllSi882Tests);
+    find('dns-host')?.addEventListener('change', () => {
+      if (activeLabTab === 'dns' && labResults.dns) runSi882Test('dns');
+    });
+    find('dns-record')?.addEventListener('change', () => {
+      if (activeLabTab === 'dns' && labResults.dns) runSi882Test('dns');
+    });
     const showAirtime = () => set('lab-toa', format(LoRaWAN.airtime(59, Number(find('lab-sf').value)), 1) + ' ms en aire');
     find('lab-sf').addEventListener('change', showAirtime);
     showAirtime();
@@ -661,6 +674,309 @@
     kernelLines.push('Rutas kernel (' + (b.routes || []).length + '): ' + ((b.routes || []).slice(0, 8).map(r => r.iface + ': ' + r.destination + '/' + r.mask + ' via ' + r.gateway).join(' | ') || 'no disponible fuera de Linux'));
     kernelLines.push('Sockets activos: ' + ((b.sockets || []).map(s => s.proto.toUpperCase() + ' LISTEN:[' + s.listenPorts.slice(0, 8).join(',') + '] ESTAB:' + s.establishedCount).join(' · ') || 'no disponible fuera de Linux'));
     find('baseline-kernel').innerHTML = kernelLines.map(line => '<p class="network-note">' + escape(line) + '</p>').join('');
+  }
+
+  let activeLabTab = 'mqtt-aaa';
+  const labResults = {};
+  const labTypes = ['mqtt-aaa', 'dns', 'vlsm', 'transporte', 'sql-historico'];
+
+  function switchLabTab(tab) {
+    if (!labTypes.includes(tab)) return;
+    activeLabTab = tab;
+    document.querySelectorAll('[data-lab-tab]').forEach(btn => {
+      const selected = btn.dataset.labTab === tab;
+      btn.classList.toggle('is-active', selected);
+      btn.setAttribute('aria-selected', String(selected));
+    });
+    for (const id of labTypes) {
+      const pane = find('lab-pane-' + id);
+      if (pane) pane.hidden = id !== tab;
+    }
+  }
+
+  function setLabTabDot(tipo, state) {
+    const dot = find('tab-dot-' + tipo);
+    if (!dot) return;
+    dot.className = 'si882-tab-dot' + (state ? ' is-' + state : '');
+  }
+
+  async function runSi882Test(tipo) {
+    const out = find('lab-out-' + tipo);
+    const btn = document.querySelector(`[data-lab-run="${tipo}"]`);
+    if (!out) return;
+    if (!serverMode) {
+      setLabTabDot(tipo, 'warn');
+      out.innerHTML = '<p class="lora-empty">Modo demostración sin servidor: esta prueba consulta los contenedores reales del VPS cuando abres RiegoGuard desde Node-RED/HTTPS.</p>';
+      return;
+    }
+    if (btn) btn.disabled = true;
+    setLabTabDot(tipo, 'loading');
+    out.innerHTML = '<p class="lora-empty">Ejecutando sonda real en el contenedor Node-RED del VPS…</p>';
+    try {
+      const params = new URLSearchParams({ tipo });
+      if (tipo === 'dns') {
+        params.set('host', find('dns-host')?.value || 'db');
+        params.set('record', find('dns-record')?.value || 'ALL');
+      }
+      const response = await fetch('/riegoguard/red/prueba?' + params.toString(), {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(9000)
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || 'HTTP ' + response.status);
+      const r = payload.result;
+      labResults[tipo] = r;
+      if (tipo === 'mqtt-aaa') renderMqttAudit(out, r);
+      else if (tipo === 'dns') renderDnsAudit(out, r);
+      else if (tipo === 'vlsm') renderVlsmAudit(out, r);
+      else if (tipo === 'transporte') renderTransportAudit(out, r);
+      else if (tipo === 'sql-historico') renderSqlHistory(out, r);
+    } catch (error) {
+      setLabTabDot(tipo, 'err');
+      out.innerHTML = '<p class="lora-empty si882-err-box">Error ejecutando la prueba: ' + escape(error.message) + '</p>';
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function runAllSi882Tests() {
+    const btn = find('lab-run-all');
+    if (btn) btn.disabled = true;
+    try {
+      await Promise.allSettled(labTypes.map(t => runSi882Test(t)));
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function kpiStrip(items) {
+    return '<div class="si882-kpi-strip">' + items.map(([label, val, sub]) =>
+      `<div class="si882-kpi"><span>${escape(label)}</span><strong>${escape(val)}</strong>${sub ? '<small>' + escape(sub) + '</small>' : ''}</div>`
+    ).join('') + '</div>';
+  }
+
+  function renderMqttAudit(out, r) {
+    if (!r) {
+      setLabTabDot('mqtt-aaa', 'err');
+      out.innerHTML = '<p class="lora-empty">No se recibió respuesta del módulo MQTT AAA.</p>';
+      return;
+    }
+    setLabTabDot('mqtt-aaa', r.allPassed ? 'ok' : 'warn');
+    const summary = kpiStrip([
+      ['Protocolo evaluado', r.protocol || 'MQTT v5.0', r.host + ':' + r.port],
+      ['Controles superados', r.passedCount + ' / ' + r.totalSteps, r.allPassed ? 'Cumplimiento total AAA/ACL' : 'Revisar detalle'],
+      ['Autenticación', r.configured ? 'PBKDF2-SHA512 ($7$)' : 'Sin credenciales en env', 'allow_anonymous false'],
+      ['Hora de ejecución', new Date(r.at).toLocaleTimeString('es-PE', { hour12: false }), 'Sonda efímera Clean Start']
+    ]);
+    const cards = (r.steps || []).map(step => {
+      const badgeClass = step.passed ? 'si882-badge-ok' : 'si882-badge-err';
+      return `<article class="si882-step">
+        <div class="si882-step-head">
+          <h3>${escape(step.title)}</h3>
+          <span class="si882-badge ${badgeClass}">${escape(step.outcome)}</span>
+        </div>
+        <div class="si882-step-meta">
+          <span><b>Regla:</b> <code>${escape(step.rule)}</code></span>
+          <span><b>Reason Code:</b> <code>${escape(step.reasonHex)}</code> (${escape(step.reasonText)})</span>
+          <span><b>Latencia:</b> ${Number.isFinite(step.latencyMs) ? format(step.latencyMs, 2) + ' ms' : '—'}</span>
+        </div>
+        <p class="si882-step-detail">${escape(step.detail)}</p>
+        <div class="si882-hex-pair">
+          <div><small>Trama enviada (TX)</small><pre class="si882-hex">${escape(step.txHex || '—')}</pre></div>
+          <div><small>Respuesta del broker (RX)</small><pre class="si882-hex">${escape(step.rxHex || '—')}</pre></div>
+        </div>
+      </article>`;
+    }).join('');
+    out.innerHTML = summary + '<div class="si882-step-grid">' + cards + '</div>';
+  }
+
+  function renderDnsAudit(out, r) {
+    if (!r) {
+      setLabTabDot('dns', 'err');
+      out.innerHTML = '<p class="lora-empty">No se recibió respuesta del consultor DNS.</p>';
+      return;
+    }
+    setLabTabDot('dns', r.configured ? (r.ok ? 'ok' : 'warn') : 'warn');
+    if (!r.configured) {
+      out.innerHTML = '<p class="lora-empty">' + escape(r.error || 'CoreDNS no configurado.') + '</p>'
+        + '<pre class="ospf-cli">' + escape(r.digOutput || '') + '</pre>';
+      return;
+    }
+    const summary = kpiStrip([
+      ['Servidor DNS autoritativo', (r.server || '—') + ':53', 'UDP 53 · CoreDNS 1.11.3'],
+      ['Consulta', r.fqdn, 'Tipo ' + r.recordType + ' · ' + r.zone],
+      ['Registros devueltos', String((r.records || []).length), r.soa ? 'SOA serial ' + r.soa.serial : 'Zona interna'],
+      ['Tiempo de respuesta', Number.isFinite(r.latencyMs) ? format(r.latencyMs, 2) + ' ms' : '—', (r.ns || []).join(', ') || 'ns interno']
+    ]);
+    const rows = (r.records || []).map(rec => [rec.name, rec.type, rec.ttl + ' s', rec.value, rec.zone]);
+    const table = rows.length
+      ? '<div class="table-scroll"><table class="network-table"><thead><tr><th>Nombre consultado</th><th>Tipo</th><th>TTL</th><th>Valor resuelto</th><th>Zona VLSM</th></tr></thead><tbody>' + tableRows(rows) + '</tbody></table></div>'
+      : '<p class="lora-empty">La consulta no devolvió registros para esta combinación.</p>';
+    out.innerHTML = summary + table + '<details class="network-test" open><summary>Salida detallada estilo dig</summary><pre class="ospf-cli">' + escape(r.digOutput || '') + '</pre></details>';
+  }
+
+  function renderVlsmAudit(out, r) {
+    if (!r) {
+      setLabTabDot('vlsm', 'err');
+      out.innerHTML = '<p class="lora-empty">No se recibió respuesta de la auditoría VLSM.</p>';
+      return;
+    }
+    setLabTabDot('vlsm', r.allPassed ? 'ok' : 'warn');
+    const summary = kpiStrip([
+      ['Subredes VLSM /28', (r.subnets || []).length + ' zonas', 'Máscara 255.255.255.240 (14 hosts/red)'],
+      ['Rutas /28 en kernel', String(r.kernelRoutesCount ?? 0), 'Lectura directa /proc/net/route'],
+      ['Aislamiento net_campo', r.inDockerStack ? (r.blockPassed + ' / ' + r.blockTotal + ' bloqueados') : 'Solo Docker VPS', 'LWN Campo inaccesible desde Node-RED'],
+      ['Derivación EUI-64 real', (r.euiMatchedCount ?? 0) + ' / ' + (r.eui64Checks || []).length + ' coinciden', 'RFC 4291 · MAC -> bit U/L + FFFE -> fe80::']
+    ]);
+
+    const subnetTable = '<div><h3 class="infra-sub">Plan VLSM /28 + Dual Stack IPv6 /64</h3><div class="table-scroll"><table class="network-table">'
+      + '<thead><tr><th>Zona</th><th>Red VLSM</th><th>Máscara</th><th>Rango útil · Broadcast</th><th>IPv6 /64</th><th>Interfaz en Node-RED</th></tr></thead><tbody>'
+      + tableRows((r.subnets || []).map(s => [
+        s.name,
+        s.network + (s.internal ? ' (internal)' : ' (borde)'),
+        s.mask,
+        s.firstHost + ' – ' + s.lastHost + ' · BC ' + s.broadcast,
+        s.ipv6Prefix,
+        s.nodeRedIface ? s.nodeRedIface + ' (' + s.nodeRedIpv4 + ')' : 'Aislada (no conectada)'
+      ])) + '</tbody></table></div></div>';
+
+    const segTable = r.inDockerStack
+      ? '<div><h3 class="infra-sub">Prueba real de segmentación y aislamiento entre zonas</h3><div class="table-scroll"><table class="network-table">'
+        + '<thead><tr><th>Destino</th><th>Zona / Prefijo</th><th>Política</th><th>Resultado real</th><th>Latencia</th><th>Estado</th></tr></thead><tbody>'
+        + (r.segmentationChecks || []).map(c => `<tr>
+          <th scope="row">${escape(c.label)}</th>
+          <td>${escape(c.zone)}</td>
+          <td><code>${escape(c.target)}</code> · ${c.expected === 'allow' ? 'Permitido' : 'Bloqueado'}</td>
+          <td>${escape(c.detail)}</td>
+          <td>${Number.isFinite(c.latencyMs) ? format(c.latencyMs, 2) + ' ms' : '—'}</td>
+          <td><span class="si882-badge ${c.policyPassed ? 'si882-badge-ok' : 'si882-badge-err'}">${c.policyPassed ? 'OK' : 'Fallo'}</span></td>
+        </tr>`).join('')
+        + '</tbody></table></div></div>'
+      : '<p class="network-note">Las pruebas reales de aislamiento entre contenedores Docker se ejecutan cuando Node-RED corre dentro del stack Compose del VPS.</p>';
+
+    const euiTable = '<div><h3 class="infra-sub">Derivación matemática IEEE EUI-64 vs Link-Local real del kernel</h3><div class="table-scroll"><table class="network-table">'
+      + '<thead><tr><th>Interfaz</th><th>MAC real</th><th>Inversión bit U/L</th><th>IID EUI-64 (+FF:FE)</th><th>LLA calculada</th><th>LLA kernel (fe80::)</th><th>Validación</th></tr></thead><tbody>'
+      + (r.eui64Checks || []).map(e => `<tr>
+        <th scope="row">${escape(e.iface)}</th>
+        <td><code>${escape(e.mac)}</code></td>
+        <td><code>${escape(e.firstByteBefore)} -> ${escape(e.firstByteAfter)}</code></td>
+        <td><code>${escape(e.eui64InterfaceId)}</code></td>
+        <td><code>${escape(e.computedLla)}</code></td>
+        <td><code>${escape(e.kernelLla)}</code></td>
+        <td><span class="si882-badge ${e.eui64MatchesKernel ? 'si882-badge-ok' : 'si882-badge-err'}">${e.eui64MatchesKernel ? 'Coincide' : 'Diferente'}</span></td>
+      </tr>`).join('')
+      + '</tbody></table></div></div>';
+
+    out.innerHTML = summary + '<div class="si882-stack">' + subnetTable + segTable + euiTable + '</div>';
+  }
+
+  function renderTransportAudit(out, r) {
+    if (!r) {
+      setLabTabDot('transporte', 'err');
+      out.innerHTML = '<p class="lora-empty">No se recibió respuesta de la auditoría de transporte.</p>';
+      return;
+    }
+    const tcpOk = (r.sockets || []).every(s => s.ok);
+    const tlsOk = !r.tlsAudit?.configured || r.tlsAudit?.ok;
+    setLabTabDot('transporte', tcpOk && tlsOk ? 'ok' : 'warn');
+    const tls = r.tlsAudit || {};
+    const summary = kpiStrip([
+      ['Sockets medidos (3x)', (r.sockets || []).filter(s => s.ok).length + ' / ' + (r.sockets || []).length, 'Handshakes reales IPv4 vs IPv6 ULA'],
+      ['Cifrado TLS Caddy', tls.protocol || (tls.configured ? 'Sin TLS' : 'Local sin Caddy'), tls.cipherName || '—'],
+      ['Protección HTTP sin clave', tls.httpStatus ? 'HTTP ' + tls.httpStatus + ' ' + tls.httpStatusText : '—', tls.authProtected ? 'Basic Auth bloqueado' : (tls.detail || '')],
+      ['Huella SHA-256 cert.', tls.fingerprint256 ? tls.fingerprint256.slice(0, 23) + '…' : '—', tls.subjectCn || 'DMZ 10.40.0.2:443']
+    ]);
+
+    const sockTable = '<div><h3 class="infra-sub">Comparativa Dual Stack IPv4 vs IPv6 (3 handshakes TCP consecutivos)</h3><div class="table-scroll"><table class="network-table">'
+      + '<thead><tr><th>Servicio</th><th>Pila</th><th>Tupla real (Origen -> Destino)</th><th>Éxitos</th><th>Min / Prom / Máx</th><th>Jitter</th></tr></thead><tbody>'
+      + (r.sockets || []).map(s => {
+        const tuple = s.localAddress ? `${s.localAddress}:${s.localPort} -> ${s.remoteAddress}:${s.port}` : `${s.host}:${s.port}`;
+        const stats = Number.isFinite(s.avgMs) ? `${format(s.minMs, 2)} / ${format(s.avgMs, 2)} / ${format(s.maxMs, 2)} ms` : (s.error || '—');
+        return `<tr>
+          <th scope="row">${escape(s.service)}</th>
+          <td>${escape(s.stack)}</td>
+          <td><code>${escape(tuple)}</code></td>
+          <td><span class="si882-badge ${s.ok ? 'si882-badge-ok' : 'si882-badge-err'}">${s.successCount}/${s.attempts}</span></td>
+          <td>${escape(stats)}</td>
+          <td>${Number.isFinite(s.jitterMs) ? format(s.jitterMs, 2) + ' ms' : '—'}</td>
+        </tr>`;
+      }).join('')
+      + '</tbody></table></div></div>';
+
+    let tlsPanel = '';
+    if (tls.configured) {
+      const hdrs = Object.entries(tls.securityHeaders || {}).map(([k, v]) => [k, v || '(ausente)']);
+      tlsPanel = `<div class="si882-step">
+        <div class="si882-step-head">
+          <h3>Auditoría real TLS X.509 + HTTP sin credenciales (DMZ 10.40.0.2:443)</h3>
+          <span class="si882-badge ${tls.ok ? 'si882-badge-ok' : 'si882-badge-err'}">${tls.ok ? 'TLS + 401 OK' : 'Revisar'}</span>
+        </div>
+        <div class="si882-step-meta">
+          <span><b>Protocolo:</b> ${escape(tls.protocol || '—')}</span>
+          <span><b>Cipher:</b> <code>${escape(tls.cipherName || '—')}</code></span>
+          <span><b>SAN:</b> <code>${escape(tls.san || '—')}</code></span>
+          <span><b>Vigencia:</b> ${escape((tls.validFrom || '—') + ' -> ' + (tls.validTo || '—'))}</span>
+        </div>
+        <p class="si882-step-detail">${escape(tls.detail || '')}</p>
+        <div class="table-scroll"><table class="network-table"><thead><tr><th>Cabecera HTTP de seguridad</th><th>Valor real devuelto por Caddy</th></tr></thead><tbody>${tableRows(hdrs)}</tbody></table></div>
+      </div>`;
+    } else {
+      tlsPanel = '<p class="network-note">La auditoría TLS directa contra Caddy (<code>10.40.0.2:443</code>) se activa dentro del stack Docker del VPS.</p>';
+    }
+
+    out.innerHTML = summary + '<div class="si882-stack">' + sockTable + tlsPanel + '</div>';
+  }
+
+  function renderSqlHistory(out, r) {
+    if (!r || !r.enabled) {
+      setLabTabDot('sql-historico', 'warn');
+      out.innerHTML = '<p class="lora-empty">TimescaleDB no está configurado en esta instancia local.</p>';
+      return;
+    }
+    setLabTabDot('sql-historico', r.connected ? 'ok' : 'err');
+    const t = r.totals || {};
+    const summary = kpiStrip([
+      ['Estado TimescaleDB', r.connected ? 'Conectado' : 'Sin conexión', (r.hypertables || []).length + ' hipertablas activas'],
+      ['fact_linea_base_red', format(t.linea_base || 0) + ' filas', 'Auditorías de red almacenadas'],
+      ['fact_metricas_lorawan', format(t.lorawan || 0) + ' filas', 'Tramas RF LoRaWAN'],
+      ['fact_lecturas_suelo · hidr.', format((t.suelo || 0) + (t.hidraulica || 0)) + ' filas', format(t.eventos || 0) + ' eventos/alertas']
+    ]);
+
+    const summaryTable = (r.summary || []).length
+      ? '<div><h3 class="infra-sub">Disponibilidad y latencias últimas 24 h (vista bi_linea_base_red)</h3><div class="table-scroll"><table class="network-table">'
+        + '<thead><tr><th>Servicio</th><th>Zona</th><th>Protocolo</th><th>IP</th><th>Muestras</th><th>Disponibilidad</th><th>Min / Prom / Máx</th></tr></thead><tbody>'
+        + tableRows(r.summary.map(row => {
+          const pct = row.muestras > 0 ? (row.exitosas / row.muestras) * 100 : 0;
+          return [
+            row.servicio,
+            row.zona_red || '—',
+            (row.protocolo || '') + ':' + (row.puerto ?? ''),
+            row.ip_destino || '—',
+            row.exitosas + ' / ' + row.muestras,
+            format(pct, 1) + ' %',
+            format(row.min_ms || 0, 2) + ' / ' + format(row.avg_ms || 0, 2) + ' / ' + format(row.max_ms || 0, 2) + ' ms'
+          ];
+        })) + '</tbody></table></div></div>'
+      : '<p class="network-note">Aún no hay mediciones en bi_linea_base_red en las últimas 24 h.</p>';
+
+    const recentTable = (r.recent || []).length
+      ? '<div><h3 class="infra-sub">Últimas mediciones persistidas en PostgreSQL</h3><div class="table-scroll"><table class="network-table">'
+        + '<thead><tr><th>Hora</th><th>Servicio</th><th>Destino</th><th>Estado</th><th>Latencia</th><th>Detalle</th></tr></thead><tbody>'
+        + tableRows(r.recent.slice(0, 14).map(row => [
+          new Date(row.ts).toLocaleTimeString('es-PE', { hour12: false }),
+          row.servicio,
+          row.ip_destino + ':' + row.puerto,
+          row.alcanzable ? 'OK' : 'Fallo',
+          Number.isFinite(row.latencia_ms) ? format(row.latencia_ms, 2) + ' ms' : '—',
+          row.detalle || '—'
+        ])) + '</tbody></table></div></div>'
+      : '';
+
+    const htNote = (r.hypertables || []).length
+      ? '<p class="network-note">Chunks TimescaleDB: ' + escape(r.hypertables.map(h => h.hypertable_name + ' (' + h.num_chunks + ' chunks)').join(' · ')) + '</p>'
+      : '';
+
+    out.innerHTML = summary + '<div class="si882-stack">' + summaryTable + recentTable + htNote + '</div>';
   }
 
   function captureNetwork() {

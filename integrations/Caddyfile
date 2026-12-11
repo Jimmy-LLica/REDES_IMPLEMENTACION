@@ -108,7 +108,7 @@ https://{$RG_PUBLIC_HOST} {
 			}
 			@panel {
 				method GET HEAD
-				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/analitica /riegoguard/powerbi /riegoguard/red/linea-base
+				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/analitica /riegoguard/powerbi /riegoguard/red/linea-base /riegoguard/red/prueba
 			}
 			@order {
 				method POST

@@ -102,6 +102,73 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
     return status.enabled && !stopped ? analytics.read(getPool(), filters) : null;
   }
 
+  async function baselineHistory(limit = 21) {
+    if (!status.enabled || stopped) {
+      return { enabled: false, connected: false, summary: [], recent: [], totals: null, hypertables: [] };
+    }
+    const parsedLimit = Number(limit);
+    const safeLimit = Math.min(50, Math.max(5, Number.isFinite(parsedLimit) ? Math.trunc(parsedLimit) : 21));
+    const db = getPool();
+    const client = await db.connect();
+    try {
+      const [summaryRes, recentRes, totalsRes] = await Promise.all([
+        client.query(`
+          SELECT servicio, zona_red, protocolo, puerto, ip_destino,
+            COUNT(*)::int AS muestras,
+            COUNT(*) FILTER (WHERE alcanzable)::int AS exitosas,
+            ROUND(AVG(latencia_ms)::numeric, 2)::double precision AS avg_ms,
+            ROUND(MIN(latencia_ms)::numeric, 2)::double precision AS min_ms,
+            ROUND(MAX(latencia_ms)::numeric, 2)::double precision AS max_ms,
+            MAX(ts) AS ultima_ts
+          FROM bi_linea_base_red
+          WHERE ts >= NOW() - interval '24 hours'
+          GROUP BY servicio, zona_red, protocolo, puerto, ip_destino
+          ORDER BY servicio ASC
+        `),
+        client.query(`
+          SELECT ts, servicio, zona_red, protocolo, puerto, ip_destino, alcanzable, latencia_ms, detalle
+          FROM bi_linea_base_red
+          ORDER BY ts DESC, servicio ASC
+          LIMIT $1
+        `, [safeLimit]),
+        client.query(`
+          SELECT
+            (SELECT COUNT(*)::int FROM fact_linea_base_red) AS linea_base,
+            (SELECT COUNT(*)::int FROM fact_metricas_lorawan) AS lorawan,
+            (SELECT COUNT(*)::int FROM fact_lecturas_suelo) AS suelo,
+            (SELECT COUNT(*)::int FROM fact_operacion_hidraulica) AS hidraulica,
+            (SELECT COUNT(*)::int FROM fact_eventos_alertas) AS eventos
+        `)
+      ]);
+      let hypertables = [];
+      try {
+        const htRes = await client.query(`
+          SELECT hypertable_name, num_chunks::int AS num_chunks
+          FROM timescaledb_information.hypertables
+          ORDER BY hypertable_name
+        `);
+        hypertables = htRes.rows;
+      } catch {}
+      status.connected = true;
+      status.error = null;
+      return {
+        enabled: true,
+        connected: true,
+        at: Date.now(),
+        summary: summaryRes.rows,
+        recent: recentRes.rows,
+        totals: totalsRes.rows[0] || null,
+        hypertables
+      };
+    } catch (error) {
+      status.connected = false;
+      status.error = error.message;
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function flush() {
     if (flushing || stopped) return;
     flushing = true;
@@ -131,6 +198,6 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
     sampledAt: Date.now(), events });
   const recordBaseline = (sampledAt, probes) => record('red-infra', { kind: 'baseline', boot: 'red', seq: sampledAt,
     sampledAt, probes });
-  return { record, recordEvents, recordBaseline, flush, report, status: () => ({ ...status }), close: async () => { stopped = true; clearInterval(timer); await writing; await pool?.end(); } };
+  return { record, recordEvents, recordBaseline, flush, report, baselineHistory, status: () => ({ ...status }), close: async () => { stopped = true; clearInterval(timer); await writing; await pool?.end(); } };
 }
 module.exports = { create };

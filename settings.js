@@ -21,7 +21,11 @@ const redSonda = require('./app/red-sonda').create({
   persistence: persistencia,
   dnsServer: process.env.RG_DNS_SERVER || null,
   mqttHost: process.env.RG_MQTT_HOST,
-  mqttPort: Number(process.env.RG_MQTT_PORT || 1883)
+  mqttPort: Number(process.env.RG_MQTT_PORT || 1883),
+  mqttUser: process.env.RG_MQTT_NR_USER || null,
+  mqttPass: process.env.RG_MQTT_NR_PASSWORD || null,
+  publicHost: process.env.RG_PUBLIC_HOST || null,
+  portalHost: process.env.RG_DNS_SERVER ? '10.40.0.2' : null
 });
 
 module.exports = {

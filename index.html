@@ -222,6 +222,106 @@
             <div id="baseline-kernel" class="baseline-kernel"></div>
           </details>
         </article>
+        <article class="card network-readings" id="si882-lab-card">
+          <div class="card-heading network-toolbar">
+            <div>
+              <h2>Pruebas interactivas en vivo sobre el VPS (SI-882)</h2>
+              <p>Ejecuta auditorías reales desde el contenedor Node-RED contra Mosquitto, CoreDNS, subredes VLSM /28, Caddy TLS y TimescaleDB sin usar SSH.</p>
+            </div>
+            <button type="button" class="button primary" id="lab-run-all">Ejecutar las 5 pruebas en vivo</button>
+          </div>
+          <div class="si882-tabs" role="tablist" aria-label="Pruebas interactivas de red SI-882">
+            <button type="button" class="si882-tab is-active" role="tab" aria-selected="true" data-lab-tab="mqtt-aaa">
+              <span>Mosquitto AAA / ACL</span><span class="si882-tab-dot" id="tab-dot-mqtt-aaa" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="si882-tab" role="tab" aria-selected="false" data-lab-tab="dns">
+              <span>Consultor DNS (UDP 53)</span><span class="si882-tab-dot" id="tab-dot-dns" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="si882-tab" role="tab" aria-selected="false" data-lab-tab="vlsm">
+              <span>VLSM /28 · IPv6 · Aislamiento</span><span class="si882-tab-dot" id="tab-dot-vlsm" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="si882-tab" role="tab" aria-selected="false" data-lab-tab="transporte">
+              <span>TCP4 vs TCP6 · TLS/401</span><span class="si882-tab-dot" id="tab-dot-transporte" aria-hidden="true"></span>
+            </button>
+            <button type="button" class="si882-tab" role="tab" aria-selected="false" data-lab-tab="sql-historico">
+              <span>Histórico SQL · TimescaleDB</span><span class="si882-tab-dot" id="tab-dot-sql-historico" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <div id="lab-pane-mqtt-aaa" class="si882-pane" role="tabpanel">
+            <div class="si882-toolbar">
+              <p class="network-note">Envía paquetes binarios MQTT v5.0 reales al broker (<code>10.40.0.35:1883</code>) para comprobar autenticación PBKDF2-SHA512 y control de acceso por rol.</p>
+              <button type="button" class="button outline" data-lab-run="mqtt-aaa">Ejecutar prueba AAA/ACL</button>
+            </div>
+            <div id="lab-out-mqtt-aaa" class="si882-out" aria-live="polite">
+              <p class="lora-empty">Pulsa <strong>Ejecutar prueba AAA/ACL</strong> para observar los 4 intercambios reales (<code>CONNECT</code>/<code>CONNACK</code>, <code>PUBLISH</code>/<code>PUBACK 0x87</code> y <code>SUBSCRIBE</code>/<code>SUBACK</code>) con sus tramas TX/RX en hexadecimal.</p>
+            </div>
+          </div>
+
+          <div id="lab-pane-dns" class="si882-pane" role="tabpanel" hidden>
+            <div class="si882-toolbar si882-dns-bar">
+              <label>Host / Zona
+                <select id="dns-host">
+                  <option value="db" selected>db.riegoguard.tacna.local (Datos)</option>
+                  <option value="mqtt">mqtt.riegoguard.tacna.local (Core)</option>
+                  <option value="portal">portal.riegoguard.tacna.local (DMZ)</option>
+                  <option value="chirpstack">chirpstack.riegoguard.tacna.local (Core)</option>
+                  <option value="lwn">lwn.riegoguard.tacna.local (Campo)</option>
+                  <option value="gw">gw.riegoguard.tacna.local (Campo)</option>
+                  <option value="nodered">nodered.riegoguard.tacna.local (Core)</option>
+                  <option value="restapi">restapi.riegoguard.tacna.local (Core)</option>
+                  <option value="dns">dns.riegoguard.tacna.local (Core)</option>
+                  <option value="redis">redis.riegoguard.tacna.local (Datos)</option>
+                  <option value="all">Zona completa (10 hosts + 4 SRV)</option>
+                </select>
+              </label>
+              <label>Tipo de registro
+                <select id="dns-record">
+                  <option value="ALL" selected>ALL (A + AAAA + PTR + SRV)</option>
+                  <option value="A">A (IPv4)</option>
+                  <option value="AAAA">AAAA (IPv6)</option>
+                  <option value="PTR">PTR (Inversa ARP)</option>
+                  <option value="SRV">SRV (Servicios)</option>
+                  <option value="SOA">SOA (Autoridad)</option>
+                </select>
+              </label>
+              <button type="button" class="button outline" data-lab-run="dns">Consultar CoreDNS</button>
+            </div>
+            <div id="lab-out-dns" class="si882-out" aria-live="polite">
+              <p class="lora-empty">Selecciona un host interno o <strong>Zona completa</strong> y pulsa <strong>Consultar CoreDNS</strong> para resolver en tiempo real por UDP 53 (<code>10.40.0.38</code>).</p>
+            </div>
+          </div>
+
+          <div id="lab-pane-vlsm" class="si882-pane" role="tabpanel" hidden>
+            <div class="si882-toolbar">
+              <p class="network-note">Audita las 4 subredes VLSM <code>/28</code>, demuestra el aislamiento real de <code>net_campo</code> y verifica el cálculo EUI-64 (RFC 4291) de cada interfaz Linux.</p>
+              <button type="button" class="button outline" data-lab-run="vlsm">Auditar VLSM y EUI-64</button>
+            </div>
+            <div id="lab-out-vlsm" class="si882-out" aria-live="polite">
+              <p class="lora-empty">Pulsa <strong>Auditar VLSM y EUI-64</strong> para contrastar las rutas reales del kernel, la matriz de aislamiento DMZ/Core/Campo/Datos y la derivación de direcciones Link-Local <code>fe80::</code>.</p>
+            </div>
+          </div>
+
+          <div id="lab-pane-transporte" class="si882-pane" role="tabpanel" hidden>
+            <div class="si882-toolbar">
+              <p class="network-note">Ejecuta ráfagas de 3 handshakes TCP IPv4 vs IPv6 ULA midiendo tupla <code>IP:puerto</code>, jitter y realiza una auditoría real TLS X.509 + HTTP 401 contra Caddy.</p>
+              <button type="button" class="button outline" data-lab-run="transporte">Medir TCP4/TCP6 y TLS</button>
+            </div>
+            <div id="lab-out-transporte" class="si882-out" aria-live="polite">
+              <p class="lora-empty">Pulsa <strong>Medir TCP4/TCP6 y TLS</strong> para inspeccionar sockets efímeros reales, jitter en milisegundos, certificado X.509 y cabeceras de seguridad HTTP.</p>
+            </div>
+          </div>
+
+          <div id="lab-pane-sql-historico" class="si882-pane" role="tabpanel" hidden>
+            <div class="si882-toolbar">
+              <p class="network-note">Consulta en vivo TimescaleDB (<code>fact_linea_base_red</code> y vista <code>bi_linea_base_red</code>) con resumen de las últimas 24 h y conteo de las 5 hipertablas.</p>
+              <button type="button" class="button outline" data-lab-run="sql-historico">Consultar TimescaleDB</button>
+            </div>
+            <div id="lab-out-sql-historico" class="si882-out" aria-live="polite">
+              <p class="lora-empty">Pulsa <strong>Consultar TimescaleDB</strong> para ver las métricas históricas de disponibilidad, latencias min/prom/máx y el volumen real almacenado en SQL.</p>
+            </div>
+          </div>
+        </article>
       </section>
 
       <section id="simulation" aria-labelledby="simulation-title" hidden>

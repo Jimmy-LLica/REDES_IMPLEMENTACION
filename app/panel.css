@@ -445,4 +445,38 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .infra-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin: 12px 0; }
 .infra-sub { margin: 0 0 8px; font-size: 12px; color: #20483c; text-transform: uppercase; letter-spacing: .04em; }
 .baseline-kernel { display: grid; gap: 4px; margin-top: 6px; font-family: Consolas, "IBM Plex Mono", monospace; }
-@media (max-width: 960px) { .e4-controls, .infra-grid { grid-template-columns: 1fr; } }
+.si882-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: #eef4ef; border: 1px solid #d1e0d6; border-radius: 9px; margin: 12px 0; }
+.si882-tab { display: inline-flex; align-items: center; gap: 7px; border: 1px solid transparent; background: transparent; color: #294b3e; font: inherit; font-size: 12px; font-weight: 650; padding: 7px 11px; border-radius: 7px; cursor: pointer; }
+.si882-tab:hover { background: #e0ece4; }
+.si882-tab.is-active { background: #1d5d48; color: #fff; box-shadow: 0 1px 4px #11362a2e; }
+.si882-tab-dot { width: 8px; height: 8px; border-radius: 50%; background: #9ab0a4; }
+.si882-tab-dot.is-ok { background: #26a269; }
+.si882-tab-dot.is-warn { background: #d58b25; }
+.si882-tab-dot.is-err { background: #c5402d; }
+.si882-tab-dot.is-loading { background: #2f8db3; }
+.si882-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.si882-toolbar .network-note { margin: 0; max-width: 72ch; }
+.si882-dns-bar { justify-content: flex-start; align-items: end; gap: 12px; }
+.si882-dns-bar label { display: grid; gap: 4px; font-size: 12px; font-weight: 650; color: var(--ink); }
+.si882-dns-bar select { border: 1px solid #c8d8ce; border-radius: 7px; padding: 7px 10px; background: #fff; color: var(--ink); font-size: 13px; }
+.si882-kpi-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.si882-kpi { border: 1px solid #d9e6dd; border-radius: 8px; padding: 10px 12px; background: #f6faf7; display: grid; gap: 3px; min-width: 0; }
+.si882-kpi span { font-size: 11px; color: var(--muted); }
+.si882-kpi strong { font-size: 14px; color: #193e32; overflow-wrap: anywhere; }
+.si882-kpi small { font-size: 10px; color: #476459; overflow-wrap: anywhere; }
+.si882-stack { display: grid; gap: 16px; }
+.si882-step-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.si882-step { border: 1px solid #d9e6dd; border-radius: 9px; padding: 12px; background: #fafcfa; display: grid; gap: 8px; min-width: 0; }
+.si882-step-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.si882-step-head h3 { margin: 0; font-size: 13px; color: #1a3f32; }
+.si882-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.si882-badge-ok { background: #e1f3e7; color: #186043; border: 1px solid #b6dfc5; }
+.si882-badge-err { background: #fde9e4; color: #9c3424; border: 1px solid #eebcb2; }
+.si882-step-meta { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 11px; color: #36564a; }
+.si882-step-meta code { background: #ebf2ed; padding: 1px 5px; border-radius: 4px; }
+.si882-step-detail { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink); }
+.si882-hex-pair { display: grid; gap: 6px; }
+.si882-hex-pair small { display: block; font-size: 10px; font-weight: 650; color: var(--muted); margin-bottom: 2px; }
+.si882-hex { margin: 0; padding: 7px 9px; border-radius: 6px; background: #142821; color: #cfead9; font: 10.5px/1.45 Consolas, "IBM Plex Mono", monospace; white-space: pre-wrap; word-break: break-all; max-height: 92px; overflow: auto; }
+.si882-err-box { border-color: #e4b6ab; background: #fdf3f0; color: #902f20; }
+@media (max-width: 960px) { .e4-controls, .infra-grid, .si882-kpi-strip, .si882-step-grid { grid-template-columns: 1fr; } }

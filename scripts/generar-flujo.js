@@ -110,6 +110,34 @@ try {
 return msg;`,
     wires: [['rg-http-response']]
   }),
+  editorNode('rg-net-test-http', 'http in', {
+    name: 'GET · pruebas interactivas SI-882', method: 'get', url: '/riegoguard/red/prueba', upload: false,
+    x: 185, y: 845, wires: [['rg-net-test-query']]
+  }),
+  editorNode('rg-net-test-query', 'function', {
+    name: 'Ejecutar prueba de red o histórico SQL', outputs: 1, x: 485, y: 845,
+    func: `
+msg.headers = { "Cache-Control": "no-store" };
+try {
+  const q = msg.req.query || {};
+  const tipo = String(q.tipo || "").trim().toLowerCase();
+  if (tipo === "sql-historico") {
+    const persistence = global.get("persistencia");
+    const result = persistence?.baselineHistory ? await persistence.baselineHistory(q.limit) : null;
+    msg.payload = { tipo, result };
+  } else {
+    const sonda = global.get("redSonda");
+    const result = sonda?.runTest ? await sonda.runTest(tipo, q) : null;
+    msg.payload = { tipo, result };
+  }
+} catch (error) {
+  const invalid = error.name === "RangeError";
+  msg.statusCode = invalid ? 400 : 500;
+  msg.payload = { error: error.message || "No se pudo ejecutar la prueba de red." };
+}
+return msg;`,
+    wires: [['rg-http-response']]
+  }),
   editorNode('rg-powerbi-http', 'http in', {
     name: 'GET · informe Power BI', method: 'get', url: '/riegoguard/powerbi', upload: false,
     x: 185, y: 620, wires: [['rg-powerbi-config']]

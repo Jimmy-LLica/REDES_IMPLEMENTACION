@@ -370,3 +370,104 @@ test('La cola SQL persiste sondas de línea base en fact_linea_base_red', async 
   assert.ok(statements.includes('COMMIT'));
   await service.close();
 });
+
+test('computeEui64 y normalizeIpv6 derivan correctamente Link-Local fe80:: desde MAC', () => {
+  const res = redSonda.computeEui64('7a:3f:82:5e:7f:a5');
+  assert.equal(res.firstByteBefore, '7a');
+  assert.equal(res.firstByteAfter, '78');
+  assert.equal(res.canonicalLla, 'fe80::783f:82ff:fe5e:7fa5');
+  assert.equal(redSonda.normalizeIpv6('FE80:0000:0000:0000:783f:82ff:fe5e:7fa5%eth0'), 'fe80::783f:82ff:fe5e:7fa5');
+});
+
+test('auditMqttAaa valida protocolo binario MQTT v5.0 sin exponer contraseñas', async () => {
+  const readStr = (buf, pos) => {
+    const len = buf.readUInt16BE(pos);
+    return { value: buf.subarray(pos + 2, pos + 2 + len).toString('utf8'), next: pos + 2 + len };
+  };
+  const secret = 'secret-test-si882';
+  const server = net.createServer(sock => {
+    let buf = Buffer.alloc(0);
+    sock.on('data', chunk => {
+      buf = Buffer.concat([buf, chunk]);
+      while (true) {
+        const pkt = redSonda.parseMqtt5Packet(buf);
+        if (!pkt) break;
+        buf = buf.subarray(pkt.totalLength);
+        if (pkt.packetType === 1) {
+          const proto = readStr(pkt.body, 0);
+          const flags = pkt.body[proto.next + 1];
+          const props = redSonda.decodeMqttVarInt(pkt.body, proto.next + 4);
+          let pos = proto.next + 4 + props.bytesRead + props.value;
+          pos = readStr(pkt.body, pos).next; // clientId
+          let user = null;
+          let pass = null;
+          if (flags & 0x80) { const r = readStr(pkt.body, pos); user = r.value; pos = r.next; }
+          if (flags & 0x40) { const r = readStr(pkt.body, pos); pass = r.value; pos = r.next; }
+          const rc = !user || !pass ? 0x87 : (user === 'nodered' && pass === secret ? 0x00 : 0x86);
+          sock.write(Buffer.from([0x20, 0x03, 0x00, rc, 0x00]));
+        } else if (pkt.packetType === 3) {
+          const topic = readStr(pkt.body, 0);
+          const pidHi = pkt.body[topic.next];
+          const pidLo = pkt.body[topic.next + 1];
+          sock.write(Buffer.from([0x40, 0x04, pidHi, pidLo, 0x87, 0x00]));
+        } else if (pkt.packetType === 8) {
+          const pidHi = pkt.body[0];
+          const pidLo = pkt.body[1];
+          const props = redSonda.decodeMqttVarInt(pkt.body, 2);
+          const topic = readStr(pkt.body, 2 + props.bytesRead + props.value).value;
+          const rc = topic.startsWith('application/') ? 0x01 : 0x87;
+          sock.write(Buffer.from([0x90, 0x04, pidHi, pidLo, 0x00, rc]));
+        } else if (pkt.packetType === 14) {
+          sock.end();
+        }
+      }
+    });
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const result = await redSonda.auditMqttAaa({
+      host: '127.0.0.1', port, username: 'nodered', password: secret, timeoutMs: 2000
+    });
+    assert.equal(result.allPassed, true);
+    assert.equal(result.steps.length, 4);
+    assert.equal(result.steps[0].reasonCode, 0x87);
+    assert.equal(result.steps[1].reasonCode, 0x86);
+    assert.equal(result.steps[2].reasonCode, 0x87);
+    assert.equal(JSON.stringify(result).includes(secret), false);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('queryDns valida allowlist y baselineHistory consulta resumen SQL', async () => {
+  await assert.rejects(() => redSonda.queryDns({ dnsServer: '127.0.0.1', host: 'evil.example' }), RangeError);
+  await assert.rejects(() => redSonda.queryDns({ dnsServer: '127.0.0.1', host: 'db', record: 'AXFR' }), RangeError);
+  const sonda = redSonda.create({ dnsServer: null, interval: 0 });
+  await assert.rejects(() => sonda.runTest('desconocido'), RangeError);
+  sonda.close();
+
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rg-sql-hist-'));
+  const pool = {
+    async connect() {
+      return {
+        async query(sql) {
+          if (sql.includes('GROUP BY')) return { rows: [{ servicio: 'Mosquitto', muestras: 4, exitosas: 4, avg_ms: 12.5, min_ms: 10, max_ms: 15 }] };
+          if (sql.includes('ORDER BY ts DESC')) return { rows: [{ ts: new Date().toISOString(), servicio: 'Mosquitto', alcanzable: true, latencia_ms: 12.5 }] };
+          if (sql.includes('fact_linea_base_red) AS linea_base')) return { rows: [{ linea_base: 14, lorawan: 6, suelo: 96, hidraulica: 6, eventos: 2 }] };
+          if (sql.includes('timescaledb_information.hypertables')) return { rows: [{ hypertable_name: 'fact_linea_base_red', num_chunks: 1 }] };
+          return { rows: [] };
+        },
+        release() {}
+      };
+    },
+    async end() {}
+  };
+  const service = create({ root, pool, interval: 60000 });
+  const hist = await service.baselineHistory(15);
+  assert.equal(hist.connected, true);
+  assert.equal(hist.totals.linea_base, 14);
+  assert.equal(hist.summary[0].muestras, 4);
+  assert.equal(hist.hypertables[0].num_chunks, 1);
+  await service.close();
+});
