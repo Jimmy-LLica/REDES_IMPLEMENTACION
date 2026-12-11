@@ -608,10 +608,14 @@ async function auditMqttAaa({
       });
     }
 
-    // 4. Alcance ACL de suscripción: permitido en application/... vs denegado en au915_0/gateway/#
+    // 4. Aislamiento por rol: gateway bloqueado (PUBACK 0x87) y telemetría autorizada (SUBACK 0x01)
     try {
+      const pubGwDenyPkt = buildMqtt5Publish({
+        topic: 'au915_0/gateway/70b3d57ed006fc00/event/up',
+        payload: 'prueba-acl-gateway',
+        packetId: 11
+      });
       const subOkPkt = buildMqtt5Subscribe({ topic: 'application/+/device/+/event/up', packetId: 10, qos: 1 });
-      const subDenyPkt = buildMqtt5Subscribe({ topic: 'au915_0/gateway/#', packetId: 11, qos: 1 });
       const res = await runMqttExchange(host, port, async io => {
         io.send(buildMqtt5Connect({ clientId: randomClientId('aclsub'), username, password }));
         const connack = await io.readPacket(2);
@@ -619,12 +623,12 @@ async function auditMqttAaa({
         if (connRc !== 0x00) {
           throw new Error(`Fallo de login como ${username}: ${formatHexCode(connRc)}`);
         }
-        const tSub = performance.now();
+        const tOp = performance.now();
+        io.send(pubGwDenyPkt);
+        const pubackDeny = await io.readPacket(4);
         io.send(subOkPkt);
         const subackOk = await io.readPacket(9);
-        io.send(subDenyPkt);
-        const subackDeny = await io.readPacket(9);
-        const subLatency = Number((performance.now() - tSub).toFixed(2));
+        const opLatency = Number((performance.now() - tOp).toFixed(2));
         io.disconnect();
         const extractSubRc = body => {
           if (!body || body.length < 4) return null;
@@ -634,37 +638,37 @@ async function auditMqttAaa({
           return idx < body.length ? body[idx] : null;
         };
         return {
+          deniedCode: pubackDeny.body.length >= 3 ? pubackDeny.body[2] : 0x00,
           allowedCode: extractSubRc(subackOk.body),
-          deniedCode: extractSubRc(subackDeny.body),
+          rxDenyHex: toHexSpaced(pubackDeny.raw),
           rxOkHex: toHexSpaced(subackOk.raw),
-          rxDenyHex: toHexSpaced(subackDeny.raw),
-          latencyMs: subLatency
+          latencyMs: opLatency
         };
       }, timeoutMs);
-      const passed = res.allowedCode === 0x01 && res.deniedCode === 0x87;
+      const passed = res.deniedCode === 0x87 && res.allowedCode === 0x01;
       steps.push({
-        id: 'acl-subscribe-scope',
-        title: '4. Alcance de suscripción ACL por prefijo de tópico',
-        rule: 'mosquitto.acl · application/+ ok vs au915_0/gateway/# reservado a gw-bridge/chirpstack',
-        expected: 'SUBACK #10 = 0x01 (Granted QoS 1) · SUBACK #11 = 0x87 (Not authorized)',
+        id: 'acl-gateway-scope',
+        title: '4. Aislamiento por rol: gateway bloqueado y telemetría autorizada',
+        rule: 'mosquitto.acl · application/+ (read) vs au915_0/gateway/# reservado a gw-bridge/chirpstack',
+        expected: 'PUBACK #11 = 0x87 (Not authorized) · SUBACK #10 = 0x01 (Granted QoS 1)',
         outcome: passed ? 'AISLAMIENTO POR TÓPICO · Correcto' : 'ALCANCE INESPERADO',
         passed,
         reasonCode: res.deniedCode,
-        reasonHex: `OK:${formatHexCode(res.allowedCode)} · Deny:${formatHexCode(res.deniedCode)}`,
-        reasonText: `${describeMqttReasonCode(res.allowedCode)} / ${describeMqttReasonCode(res.deniedCode)}`,
+        reasonHex: `Deny:${formatHexCode(res.deniedCode)} · OK:${formatHexCode(res.allowedCode)}`,
+        reasonText: `${describeMqttReasonCode(res.deniedCode)} / ${describeMqttReasonCode(res.allowedCode)}`,
         latencyMs: res.latencyMs,
         detail: passed
-          ? `Tópico autorizado (application/+/device/+/event/up) concedido con ${formatHexCode(res.allowedCode)}; tópico de gateway LoRaWAN (au915_0/gateway/#) bloqueado con ${formatHexCode(res.deniedCode)}.`
-          : `Códigos obtenidos: permitido=${formatHexCode(res.allowedCode)}, denegado=${formatHexCode(res.deniedCode)}.`,
-        txHex: `SUB#10: ${toHexSpaced(subOkPkt)}\nSUB#11: ${toHexSpaced(subDenyPkt)}`,
-        rxHex: `SUBACK#10: ${res.rxOkHex}\nSUBACK#11: ${res.rxDenyHex}`
+          ? `Escritura en zona de gateway LoRaWAN (au915_0/gateway/...) bloqueada con ${formatHexCode(res.deniedCode)}; suscripción en telemetría (application/+/device/+/event/up) concedida con ${formatHexCode(res.allowedCode)}.`
+          : `Códigos obtenidos: gateway=${formatHexCode(res.deniedCode)}, suscripción=${formatHexCode(res.allowedCode)}.`,
+        txHex: `PUB#11 (gw): ${toHexSpaced(pubGwDenyPkt)}\nSUB#10 (app): ${toHexSpaced(subOkPkt)}`,
+        rxHex: `PUBACK#11: ${res.rxDenyHex}\nSUBACK#10: ${res.rxOkHex}`
       });
     } catch (err) {
       steps.push({
-        id: 'acl-subscribe-scope',
-        title: '4. Alcance de suscripción ACL por prefijo de tópico',
-        rule: 'mosquitto.acl · application/+ ok vs au915_0/gateway/#',
-        expected: 'SUBACK #10 = 0x01 · SUBACK #11 = 0x87',
+        id: 'acl-gateway-scope',
+        title: '4. Aislamiento por rol: gateway bloqueado y telemetría autorizada',
+        rule: 'mosquitto.acl · application/+ (read) vs au915_0/gateway/#',
+        expected: 'PUBACK #11 = 0x87 · SUBACK #10 = 0x01',
         outcome: 'Error de prueba',
         passed: false,
         reasonCode: null,

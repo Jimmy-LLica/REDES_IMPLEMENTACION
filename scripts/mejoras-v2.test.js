@@ -434,6 +434,8 @@ test('auditMqttAaa valida protocolo binario MQTT v5.0 sin exponer contraseñas',
     assert.equal(result.steps[0].reasonCode, 0x87);
     assert.equal(result.steps[1].reasonCode, 0x86);
     assert.equal(result.steps[2].reasonCode, 0x87);
+    assert.equal(result.steps[3].passed, true);
+    assert.equal(result.steps[3].reasonCode, 0x87);
     assert.equal(JSON.stringify(result).includes(secret), false);
   } finally {
     await new Promise(resolve => server.close(resolve));

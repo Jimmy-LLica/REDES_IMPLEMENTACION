@@ -60,6 +60,10 @@ async function run() {
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);
     for (const view of ['bi_operacion','bi_calibracion','bi_red','bi_tiempo_banda','bi_linea_base_red']) await pool.query('SELECT * FROM '+view+' LIMIT 1');
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM timescaledb_information.hypertables WHERE hypertable_name LIKE 'fact_%'")).rows[0].n,5);
+    const baseHist = await service.baselineHistory(10);
+    assert.equal(baseHist.connected, true);
+    assert.ok(baseHist.totals.linea_base >= 1);
+    assert.equal(baseHist.hypertables.length, 5);
     console.log('SQL OK: 16 lecturas, eventos, línea base de red, reintento sin duplicados, cinco vistas, cinco hypertables y analítica filtrada.');
   } finally {await service.close();}
 }

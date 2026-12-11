@@ -111,8 +111,7 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
     const db = getPool();
     const client = await db.connect();
     try {
-      const [summaryRes, recentRes, totalsRes] = await Promise.all([
-        client.query(`
+      const summaryRes = await client.query(`
           SELECT servicio, zona_red, protocolo, puerto, ip_destino,
             COUNT(*)::int AS muestras,
             COUNT(*) FILTER (WHERE alcanzable)::int AS exitosas,
@@ -124,22 +123,21 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
           WHERE ts >= NOW() - interval '24 hours'
           GROUP BY servicio, zona_red, protocolo, puerto, ip_destino
           ORDER BY servicio ASC
-        `),
-        client.query(`
+        `);
+      const recentRes = await client.query(`
           SELECT ts, servicio, zona_red, protocolo, puerto, ip_destino, alcanzable, latencia_ms, detalle
           FROM bi_linea_base_red
           ORDER BY ts DESC, servicio ASC
           LIMIT $1
-        `, [safeLimit]),
-        client.query(`
+        `, [safeLimit]);
+      const totalsRes = await client.query(`
           SELECT
             (SELECT COUNT(*)::int FROM fact_linea_base_red) AS linea_base,
             (SELECT COUNT(*)::int FROM fact_metricas_lorawan) AS lorawan,
             (SELECT COUNT(*)::int FROM fact_lecturas_suelo) AS suelo,
             (SELECT COUNT(*)::int FROM fact_operacion_hidraulica) AS hidraulica,
             (SELECT COUNT(*)::int FROM fact_eventos_alertas) AS eventos
-        `)
-      ]);
+        `);
       let hypertables = [];
       try {
         const htRes = await client.query(`
