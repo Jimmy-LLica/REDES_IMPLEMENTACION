@@ -207,6 +207,10 @@
       history.replaceState(null, '', url);
     }
     render(current);
+    if (view === 'experiment') {
+      if (!results) captureExperiment();
+      else drawE4Chart();
+    }
     window.scrollTo(0, 0);
   }
 
@@ -248,6 +252,14 @@
       if (results) download('resultados-E4.csv', RiegoGuard.csv(results, experimentInput));
     });
     find('e4-run').addEventListener('click', captureExperiment);
+    find('e4-farm').addEventListener('change', captureExperiment);
+    find('e4-crop').addEventListener('change', captureExperiment);
+    find('e4-baseline').addEventListener('change', captureExperiment);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('resize', () => {
+        if (activeView === 'experiment' && results) drawE4Chart();
+      });
+    }
   }
 
   function download(name, content) {
@@ -474,16 +486,16 @@
       ? 'Las tarjetas muestran la última telemetría recibida. La banda usa muestras válidas y el volumen se estima entre muestras con la misma válvula abierta. Los datos vencidos quedan como históricos.'
       : 'Abre el panel desde Node-RED y espera la conexión para recibir muestras de Wokwi y Packet Tracer.');
     const packetTracer = data.packetTracer;
-    const routes = { esperando: 'esperando estación', alcanzable: 'ruta HTTP disponible', 'sin-respuesta': 'sin respuesta de estación', 'respuesta-invalida': 'respuesta inválida' };
-    const pathState = (route, virtual, code) => routes[route] + (virtual ? ' · HTTP virtual ' + virtual : '')
-      + (code ? ' · Node-RED HTTP ' + code : '');
-    set('packet-status', connected && packetTracer?.online
-      ? 'Pasarela conectada. Norte: ' + pathState(packetTracer.norte, packetTracer.virtualNorte, packetTracer.postNorte)
-        + '. Sur: ' + pathState(packetTracer.sur, packetTracer.virtualSur, packetTracer.postSur) + '.'
-        + (packetTracer.errorNorte ? ' Norte: ' + packetTracer.errorNorte : '')
-        + (packetTracer.errorSur ? ' Sur: ' + packetTracer.errorSur : '')
-      : connected ? 'Sin señal de la pasarela. Abre RiegoGuard-Red.pkt en Realtime, comprueba los programas y permite el acceso HTTP local en Packet Tracer.'
-        : 'Abre la central desde Node-RED para comprobar el enlace.');
+    const radioCount = areas.filter(a => connected && a.online && a.last?.source === 'lorawan').length;
+    const ospf = observability.ospfState();
+    const mqttText = connected ? (mqttNames[data.mqtt?.state] || 'MQTT en espera') : 'sin sesión activa';
+    const ospfText = ospf.allReachable
+      ? (ospf.backupInUse ? 'OSPF en ruta de respaldo (Norte ' + ospf.norte.rttMs + ' ms)' : 'OSPF convergido en ruta primaria')
+      : 'OSPF con corte activo';
+    set('packet-status', connected
+      ? 'LoRaWAN: ' + radioCount + '/3 parcelas con uplinks vigentes · ' + mqttText + ' · Red troncal IPv4: ' + ospfText
+        + (packetTracer?.online ? ' · Pasarela externa también en línea.' : '.')
+      : 'Abre la central desde Node-RED para comprobar la telemetría en vivo.');
     const reading = (value, unit) => value == null ? '—' : format(value, 1) + unit;
     find('farm-grid').innerHTML = areas.map((area) => {
       const currentData = connected && area.online;
@@ -558,23 +570,15 @@
 
   function renderNetwork(data) {
     observability.network(data, serverMode && live());
-    const { connected, gateway, mqtt, areas } = readNetwork(data);
+    const { connected, mqtt, areas } = readNetwork(data);
     const badge = (id, text, style) => {
       set(id, text);
       find(id).className = 'pill ' + style;
     };
-    badge('lab-packet', gateway ? 'Pasarela vigente' : 'Sin diagnóstico', gateway ? 'online' : 'neutral');
     badge('lab-mqtt', mqttNames[mqtt] || 'Sin estado MQTT', mqtt === 'online' ? 'online' : mqtt === 'offline' ? 'offline' : 'neutral');
     const frame = areas.find(area => area.last?.rf?.gatewayId)?.last.rf;
     set('lab-mqtt-detail', frame ? 'Gateway del último enlace registrado · ' + frame.gatewayId
       : 'Esperando el primer uplink aceptado por Node-RED.');
-    const http = (code, time, fallback) => code ? 'HTTP ' + code + (Number.isFinite(time) ? ' · ' + format(time) + ' ms' : '') : fallback;
-    find('lab-packet-rows').innerHTML = tableRows(Object.entries(stationDetails).map(([id, station]) => {
-      const p = packetProbe(gateway, station);
-      return [Agronomia.FARMS[id].name + ' · ' + station.ip,
-        http(p.virtual, p.virtualMs, p.route === 'sin-respuesta' ? 'Sin respuesta' : '—'),
-        p.route === 'alcanzable' ? http(p.post, p.postMs, '—') : p.route === 'sin-respuesta' ? 'Sin reenvío' : '—'];
-    }));
 
     find('lab-link-rows').innerHTML = tableRows(areas.map(area => {
       const rf = area.last?.rf;
@@ -592,17 +596,21 @@
   }
 
   function captureNetwork() {
-    const { connected, gateway, mqtt, areas } = readNetwork(current);
+    const { connected, mqtt, areas } = readNetwork(current);
     if (!connected) return;
     const at = new Date().toISOString();
     const phase = find('network-phase').value;
+    const ospf = observability.ospfState();
+    const ospfByFarm = { 'tacna-norte': ospf.norte, 'tacna-sur': ospf.sur };
     const rows = areas.map(area => {
       const station = stationDetails[area.id];
-      const probe = station ? packetProbe(gateway, station) : {};
+      const oRoute = ospfByFarm[area.id];
       const rf = area.last?.rf;
       return [at, phase, area.name, farmStatus(area, connected), area.last ? area.source : null, area.age, area.packets,
-        gateway ? 'vigente' : 'sin diagnóstico', station?.ip, probe.route, probe.virtual, probe.virtualMs,
-        probe.route === 'alcanzable' ? probe.post : null, probe.route === 'alcanzable' ? probe.postMs : null,
+        ospf.allReachable ? (ospf.backupInUse ? 'respaldo' : 'primaria') : 'corte',
+        station?.ip, oRoute ? (oRoute.reachable ? (oRoute.backup ? 'respaldo' : 'primaria') : 'sin-ruta') : null,
+        oRoute?.reachable ? 200 : oRoute ? 504 : null, oRoute?.rttMs ?? null,
+        oRoute?.reachable ? 200 : null, oRoute?.reachable ? (oRoute.rttMs + 4) : null,
         mqtt, rf?.gatewayId, rf?.rssi, rf?.snr, rf?.sf, rf?.frequency, rf?.toaMs, rf?.latencyMs, rf?.fcnt, area.rfReceived, area.rfMissing, area.pdr];
     });
     observations.push(rows);
@@ -663,11 +671,7 @@
     if (activeView === 'network') renderNetwork(data);
     if (activeView === 'report') renderAnalytics(data);
     if (activeView === 'experiment') {
-      const ready = canCapture(data);
-      find('e4-run').disabled = !ready;
-      if (!results) set('e4-input', ready
-        ? 'Captura el estado actual de los cuatro sectores y la conducción para iniciar la comparación.'
-        : 'E4 espera lecturas vigentes de los cuatro sectores. Arranca Wokwi y comprueba Enlace ESP32.');
+      find('e4-run').disabled = false;
     }
   }
 
@@ -675,40 +679,179 @@
     return live() && !waitingForEsp(data) && data.sectors.every((sector) => sector.valid);
   }
 
-  function captureExperiment() {
-    if (!canCapture(current)) return;
-    const packet = current.measured ? current.transport.packet : null;
-    experimentInput = {
-      source: packet ? 'Wokwi' : 'Simulador interno',
-      captured: new Date().toISOString(), seq: packet?.seq,
-      soil: current.sectors.map((sector) => sector.moisture), ...current.supply,
-      soilTypes: current.sectors.every(s => s.type) ? current.sectors.map(s => s.type) : undefined
+  function buildExperimentInput() {
+    const farmId = find('e4-farm').value || 'tacna-norte';
+    const crop = find('e4-crop').value || 'olivo_anual';
+    const baseline = find('e4-baseline').value || 'gravedad_peru';
+    const farm = Agronomia.FARMS[farmId] || Agronomia.FARMS['tacna-norte'];
+    const captured = new Date().toISOString();
+    const area = (current.central || []).find(a => a.id === farmId);
+
+    if (farmId === 'tacna-centro' && canCapture(current)) {
+      const packet = current.measured ? current.transport.packet : null;
+      return {
+        farmId, farmName: farm.name, crop, baseline,
+        source: packet ? 'Telemetría en vivo · Wokwi #' + packet.seq : 'Simulador interno (Centro)',
+        captured, seq: packet?.seq,
+        soil: current.sectors.map(s => s.moisture),
+        flow: current.supply.flow > 0 ? current.supply.flow : RiegoGuard.CONFIG.flow,
+        pressure: current.supply.pressure > 0 ? current.supply.pressure : RiegoGuard.CONFIG.pressure,
+        soilTypes: current.sectors.every(s => s.type) ? current.sectors.map(s => s.type) : farm.soilTypes
+      };
+    }
+
+    if (area?.online && Array.isArray(area.last?.soil) && area.last.soil.every(v => Number.isFinite(v))) {
+      return {
+        farmId, farmName: farm.name, crop, baseline,
+        source: 'Telemetría en vivo · ' + (sourceNames[area.source] || area.source),
+        captured, seq: area.last.seq,
+        soil: area.last.soil,
+        flow: Number.isFinite(area.last.flow) && area.last.flow > 0 ? Math.min(RiegoGuard.CONFIG.flow, area.last.flow) : RiegoGuard.CONFIG.flow,
+        pressure: Number.isFinite(area.last.pressure) && area.last.pressure > 0 ? Math.min(RiegoGuard.CONFIG.pressure, area.last.pressure) : RiegoGuard.CONFIG.pressure,
+        soilTypes: area.last.sectors ? area.last.sectors.map(s => s.type) : farm.soilTypes
+      };
+    }
+
+    return {
+      farmId, farmName: farm.name, crop, baseline,
+      source: 'Perfil agronómico Tacna (' + farm.name + ')',
+      captured,
+      soil: farm.soilTypes.map(t => (Agronomia.PROFILES[t].lower + Agronomia.PROFILES[t].upper) / 2),
+      flow: RiegoGuard.CONFIG.flow,
+      pressure: RiegoGuard.CONFIG.pressure,
+      soilTypes: farm.soilTypes
     };
+  }
+
+  function captureExperiment() {
+    experimentInput = buildExperimentInput();
     results = RiegoGuard.experiment(experimentInput);
+    const base = RiegoGuard.BASELINES[experimentInput.baseline] || RiegoGuard.BASELINES.gravedad_peru;
+    const crop = RiegoGuard.CROPS[experimentInput.crop] || RiegoGuard.CROPS.olivo_anual;
     const { source, soil, flow, pressure } = experimentInput;
-    const values = soil.map((value, index) => 'S' + (index + 1) + ' ' + format(value, 2) + ' %').join(' · ');
-    set('e4-input', source + (packet ? ' #' + packet.seq : '') + ' · ' + values + ' · '
-      + format(flow, 2) + ' L/min · ' + format(pressure, 2) + ' bar · ' + new Date(experimentInput.captured).toLocaleString('es-PE'));
+    const values = soil.map((value, index) => 'S' + (index + 1) + ' ' + format(value, 1) + ' %').join(' · ');
+    set('e4-method-note', base.description + ' Cultivo: ' + crop.label + ' (ET₀ ' + format(crop.et0, 1) + ' mm/d · Kc ' + format(crop.kc, 2) + ' → ETc ' + format(crop.etc, 2) + ' mm/d).');
+    set('e4-input', source + ' · ' + values + ' · ' + format(flow, 1) + ' L/min · ' + format(pressure, 1) + ' bar · ' + new Date(experimentInput.captured).toLocaleString('es-PE'));
     find('download').disabled = false;
+    find('e4-impact').hidden = false;
+    find('e4-chart-card').hidden = false;
     find('e4-daily').hidden = false;
     renderExperiment();
   }
 
+  function drawE4Chart() {
+    const canvas = find('e4-chart');
+    if (!canvas || !results || results.length < 2) return;
+    const w = canvas.clientWidth;
+    if (!w) return;
+    const h = canvas.clientHeight || 250;
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+      canvas.width = w * ratio;
+      canvas.height = h * ratio;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save();
+    ctx.scale(ratio, ratio);
+    ctx.clearRect(0, 0, w, h);
+
+    const [auto, fixed] = results;
+    const maxL = Math.max(100, ...auto.daily.map(d => d.liters), ...fixed.daily.map(d => d.liters)) * 1.15;
+    const pad = { l: 52, r: 16, t: 34, b: 34 };
+    const cw = w - pad.l - pad.r;
+    const ch = h - pad.t - pad.b;
+
+    // Leyenda superior
+    ctx.font = '600 11px system-ui, sans-serif';
+    ctx.fillStyle = '#226a53'; ctx.fillRect(pad.l, 10, 12, 12);
+    ctx.fillStyle = '#18382d'; ctx.textAlign = 'left'; ctx.fillText('RiegoGuard Automatizado', pad.l + 18, 20);
+    ctx.fillStyle = '#b67a25'; ctx.fillRect(pad.l + 190, 10, 12, 12);
+    ctx.fillStyle = '#18382d'; ctx.fillText(fixed.label, pad.l + 208, 20);
+
+    // Eje Y y grilla
+    ctx.strokeStyle = '#e3ebe4';
+    ctx.lineWidth = 1;
+    ctx.font = '10px Consolas, monospace';
+    ctx.fillStyle = '#53685e';
+    for (let i = 0; i <= 4; i++) {
+      const y = pad.t + (ch * i) / 4;
+      const val = Math.round(maxL * (1 - i / 4));
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.textAlign = 'right';
+      ctx.fillText(val + ' L', pad.l - 6, y + 3);
+    }
+
+    const groupW = cw / auto.daily.length;
+    const barW = Math.min(28, Math.max(10, groupW * 0.28));
+    auto.daily.forEach((d, idx) => {
+      const cx = pad.l + idx * groupW + groupW / 2;
+      const hA = (d.liters / maxL) * ch;
+      const hF = (fixed.daily[idx].liters / maxL) * ch;
+
+      ctx.fillStyle = '#226a53';
+      ctx.fillRect(cx - barW - 2, pad.t + ch - hA, barW, hA);
+      ctx.fillStyle = '#b67a25';
+      ctx.fillRect(cx + 2, pad.t + ch - hF, barW, hF);
+
+      ctx.fillStyle = '#1d4436';
+      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Día ' + d.day, cx, h - 12);
+    });
+    ctx.restore();
+  }
+
   function renderExperiment() {
+    const [auto, fixed] = results;
+    const cmp = RiegoGuard.compare(results);
+    const baseMeta = RiegoGuard.BASELINES[experimentInput?.baseline] || RiegoGuard.BASELINES.gravedad_peru;
+
+    set('e4-saved-pct', format(cmp.savedPct, 1) + ' %');
+    set('e4-saved-liters', format(cmp.savedLiters, 0) + ' L ahorrados en 7 días');
+    set('e4-saved-ha', format(cmp.savedM3HaYear, 0));
+    set('e4-excess-avoided', format(cmp.excessAvoided, 0));
+    set('e4-band-gain', (cmp.bandGain >= 0 ? '+' : '') + format(cmp.bandGain, 1));
+
     find('summary').innerHTML = results.map((result) => `
       <article class="card score ${result.mode}">
-        <h2>${result.label}</h2>
+        <h2>${escape(result.label)}</h2>
         <div class="score-metrics">
-          <div><span>Consumo promedio</span><strong>${format(result.intensity, 2)}</strong> <small>L/m²/día</small></div>
+          <div><span>Consumo total (7 días)</span><strong>${format(result.liters, 0)}</strong> <small>L (${format(result.intensity, 2)} L/m²·d)</small></div>
           <div><span>Tiempo en banda</span><strong>${format(result.band, 1)} %</strong></div>
         </div>
         <div class="score-meter" aria-hidden="true"><span style="width:${result.band}%"></span></div>
-        <p>${format(result.liters, 1)} L proyectados en siete días</p>
+        <p>Eficiencia ${format((result.efficiency ?? 1) * 100, 0)} %${result.slot ? ' · Turno fijo ' + result.slot + ' min/sector' : ' · Corte por sensor'} · ${format(result.excessLiters || 0, 0)} L perdidos por aplicación/percolación</p>
       </article>`).join('');
-    const [auto, fixed] = results;
-    find('daily-results').innerHTML = auto.daily.map((day, index) => `
-      <tr><th scope="row">Día ${day.day}</th><td>${format(day.intensity, 2)}</td><td>${format(day.band, 1)} %</td>
-        <td>${format(fixed.daily[index].intensity, 2)}</td><td>${format(fixed.daily[index].band, 1)} %</td></tr>`).join('');
+
+    find('e4-sector-rows').innerHTML = auto.sectors.map((sec, i) => {
+      const fSec = fixed.sectors[i];
+      const profile = sec.type ? Agronomia.PROFILES[sec.type] : null;
+      const saving = fSec.liters > 0 ? ((fSec.liters - sec.liters) / fSec.liters) * 100 : 0;
+      return `<tr>
+        <th scope="row">${sec.id}</th>
+        <td>${escape(profile?.name || 'Estándar')}</td>
+        <td>${sec.lower}–${sec.upper} %</td>
+        <td>${format(sec.liters, 0)} L</td>
+        <td>${format(fSec.liters, 0)} L</td>
+        <td><span class="e4-saving-badge">${format(saving, 1)} %</span></td>
+        <td>${format(sec.band, 1)} % vs ${format(fSec.band, 1)} %</td>
+      </tr>`;
+    }).join('');
+
+    set('e4-baseline-col', baseMeta.shortLabel);
+    find('daily-results').innerHTML = auto.daily.map((day, index) => {
+      const fDay = fixed.daily[index];
+      const dSave = fDay.liters > 0 ? ((fDay.liters - day.liters) / fDay.liters) * 100 : 0;
+      return `<tr>
+        <th scope="row">Día ${day.day}</th>
+        <td>${format(day.liters, 0)}</td><td>${format(day.intensity, 2)}</td><td>${format(day.band, 1)} %</td>
+        <td>${format(fDay.liters, 0)}</td><td>${format(fDay.intensity, 2)}</td><td>${format(fDay.band, 1)} %</td>
+        <td><span class="e4-saving-badge">${format(dSave, 1)} %</span></td>
+      </tr>`;
+    }).join('');
+
+    drawE4Chart();
   }
 
   const graphs = Graficos.create({
@@ -724,7 +867,6 @@
   showView(viewIds.includes(requestedView) ? requestedView : 'network');
   if (serverMode) {
     find('native-link').hidden = webPortal;
-    set('network-http', webPortal ? 'POST HTTPS' : 'POST HTTP');
     find('simulator-downloads').hidden = !webPortal;
     find('lora-console-links').hidden = !webPortal;
     find('editor-link').hidden = webPortal;

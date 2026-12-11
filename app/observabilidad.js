@@ -45,6 +45,12 @@ const Observabilidad = (() => {
     let rafId = 0;
     const seenKeys = new Map();
     const pulses = [];
+    const ospf = {
+      links: { tn: true, ts: true, ns: true, lanN: true },
+      cli: 'R-TACNA# show ip ospf neighbor\n10.40.10.1  FULL/DR   Gi0/0 (R-NORTE · costo 10)\n10.40.20.1  FULL/DR   Gi0/1 (R-SUR   · costo 10)',
+      pulses: [],
+      hitSegments: []
+    };
     const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     function resolveHex(frame) {
@@ -97,8 +103,7 @@ const Observabilidad = (() => {
         const rfMs = Math.max(950, Math.min(3400, 850 + (pulse.rf?.toaMs || 150) * 1.1));
         return [rfMs, 520, 480, 450, 450];
       }
-      if (pulse.kind === 'packet-tracer') return [450, 450, 400];
-      return [500, 400];
+      return [420, 420, 400];
     }
 
     function pulseTotalMs(pulse) {
@@ -158,8 +163,11 @@ const Observabilidad = (() => {
         for (let i = pulses.length - 1; i >= 0; i--) {
           if (now - pulses[i].started >= pulseTotalMs(pulses[i])) pulses.splice(i, 1);
         }
+        for (let i = ospf.pulses.length - 1; i >= 0; i--) {
+          if (now - ospf.pulses[i].started >= ospf.pulses[i].durationMs) ospf.pulses.splice(i, 1);
+        }
         drawCanvas(now);
-        if (pulses.length && !reducedMotion()) {
+        if ((pulses.length || ospf.pulses.length) && !reducedMotion()) {
           const canvas = find('network-map');
           if (canvas && canvas.clientWidth > 0) rafId = requestAnimationFrame(tick);
         }
@@ -370,8 +378,8 @@ const Observabilidad = (() => {
         sur: { x: col[0], y: yAt(0.35), w: nw, h: nh, icon: 'antenna', title: 'Tacna Sur', sub: '3,34 km · SF9', online: isOnline('tacna-sur'), accent: '#226a53' },
         este: { x: col[0], y: yAt(0.58), w: nw, h: nh, icon: 'antenna', title: 'Tacna Este', sub: '4,23 km · SF12', online: isOnline('tacna-este'), accent: '#226a53' },
         centro: { x: col[0], y: yAt(0.83), w: nw, h: nh, icon: 'chip', title: 'Tacna Centro', sub: 'ESP32 Wokwi · Wi-Fi', online: isOnline('tacna-centro'), accent: '#176483' },
-        gw: { x: col[1], y: yAt(0.35), w: nw, h: 48, icon: 'gateway', title: 'GW Tacna Centro', sub: 'Semtech UDP :1700', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
-        pt: { x: col[1], y: yAt(0.67), w: nw, h: 42, icon: 'server', title: 'Lab Cisco OSPF', sub: '10.40.30.10 · HTTP', online: Boolean(connected && data.packetTracer?.online), accent: '#7c5d23' },
+        gw: { x: col[1], y: yAt(0.32), w: nw, h: 48, icon: 'gateway', title: 'GW Tacna Centro', sub: 'Semtech UDP :1700', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
+        caddy: { x: col[1], y: yAt(0.75), w: nw, h: 46, icon: 'server', title: 'Caddy HTTPS', sub: 'TLS :8443 · Auth', online: connected, accent: '#176483' },
         chirp: { x: col[2], y: yAt(0.24), w: nw, h: 46, icon: 'server', title: 'ChirpStack v4', sub: 'OTAA · AES-128 · AU915', online: areas.some(a => connected && a.online && a.last?.source === 'lorawan'), accent: '#226a53' },
         mqtt: { x: col[2], y: yAt(0.50), w: nw, h: 46, icon: 'broker', title: 'Mosquitto MQTT', sub: 'TCP :1883 · QoS 1', online: mqttOnline, accent: '#226a53' },
         nodered: { x: col[3], y: yAt(0.42), w: nw, h: 48, icon: 'broker', title: 'Node-RED', sub: 'Decoder RG3 + Control', online: connected, accent: '#1d5d48' },
@@ -412,17 +420,13 @@ const Observabilidad = (() => {
         }
       }
 
-      // Enlace Packet Tracer (opcional)
-      const ptActive = Boolean(connected && data.packetTracer?.online);
-      drawLink(ctx, right(nodes.norte), left(nodes.pt), { x: w * 0.24, y: yAt(0.50) }, ptActive && data.packetTracer?.norte === 'alcanzable', true, '#8b6a28');
-      drawLink(ctx, right(nodes.sur), left(nodes.pt), { x: w * 0.24, y: yAt(0.60) }, ptActive && data.packetTracer?.sur === 'alcanzable', true, '#8b6a28');
-      drawLink(ctx, right(nodes.pt), left(nodes.nodered), { x: w * 0.63, y: yAt(0.70) }, ptActive, true, '#8b6a28');
-
-      // Enlace Wokwi Wi-Fi directo a Node-RED
+      // Enlace Wokwi Wi-Fi pasando por Caddy HTTPS :8443 hasta Node-RED
       const wokwiOnline = isOnline('tacna-centro');
-      const wokwiCp = { x: w * 0.56, y: yAt(0.90) };
-      drawLink(ctx, right(nodes.centro), { x: nodes.nodered.x - nodes.nodered.w / 2, y: nodes.nodered.y + 12 }, wokwiCp, wokwiOnline, !wokwiOnline, '#176483');
-      drawBadge(ctx, w * 0.48, yAt(0.87), 'Wi-Fi · HTTPS POST RG3', wokwiOnline ? '#e6f3f7' : '#eef2ef', wokwiOnline ? '#115069' : '#657870', wokwiOnline ? '#a9d5e3' : '#cfd9d3');
+      const wokwiPath = { p0: right(nodes.centro), p1: left(nodes.caddy), cp: { x: w * 0.24, y: yAt(0.81) } };
+      const caddyToNr = { p0: right(nodes.caddy), p1: { x: nodes.nodered.x - nodes.nodered.w / 2, y: nodes.nodered.y + 12 }, cp: { x: w * 0.63, y: yAt(0.75) } };
+      drawLink(ctx, wokwiPath.p0, wokwiPath.p1, wokwiPath.cp, wokwiOnline, !wokwiOnline, '#176483');
+      drawLink(ctx, caddyToNr.p0, caddyToNr.p1, caddyToNr.cp, wokwiOnline, !wokwiOnline, '#176483');
+      drawBadge(ctx, w * 0.56, yAt(0.72), 'HTTPS POST RG3', wokwiOnline ? '#e6f3f7' : '#eef2ef', wokwiOnline ? '#115069' : '#657870', wokwiOnline ? '#a9d5e3' : '#cfd9d3');
 
       // Enlaces backbone LoRaWAN: GW -> ChirpStack -> Mosquitto -> Node-RED -> SQL / Panel
       const gwOnline = nodes.gw.online;
@@ -475,22 +479,19 @@ const Observabilidad = (() => {
           }
         } else if (pulse.kind === 'wokwi') {
           if (st.hop === 0) {
-            glows.centro = 1 - st.t * 0.5; glows.nodered = st.t;
-            const pos = pointOnCurve(right(nodes.centro), { x: nodes.nodered.x - nodes.nodered.w / 2, y: nodes.nodered.y + 12 }, wokwiCp, st.t);
-            drawPacketPill(ctx, pos.x, pos.y, 'ESP32 #' + (pulse.seq || ''), '#176483');
+            glows.centro = 1 - st.t * 0.5; glows.caddy = st.t;
+            const pos = pointOnCurve(wokwiPath.p0, wokwiPath.p1, wokwiPath.cp, st.t);
+            drawPacketPill(ctx, pos.x, pos.y, 'TLS #' + (pulse.seq || ''), '#176483');
+            activeSummary = 'Tacna Centro (ESP32 Wokwi) ➔ Caddy TLS :8443';
+          } else if (st.hop === 1) {
+            glows.caddy = 0.7; glows.nodered = st.t;
+            const pos = pointOnCurve(caddyToNr.p0, caddyToNr.p1, caddyToNr.cp, st.t);
+            drawPacketPill(ctx, pos.x, pos.y, 'POST /esp32', '#176483');
+            activeSummary = 'Caddy HTTPS autenticando X-RiegoGuard-Key ➔ Node-RED';
           } else {
             glows.nodered = 0.7; glows.sql = st.t; glows.panel = st.t;
             const t1 = top(nodes.nodered), b1 = bottom(nodes.sql);
-            drawPacketPill(ctx, t1.x, t1.y + (b1.y - t1.y) * st.t, 'SQL', '#176483');
-          }
-        } else if (pulse.kind === 'packet-tracer') {
-          const shortKey = pulse.farmId.replace('tacna-', '');
-          if (st.hop === 0 && nodes[shortKey]) {
-            const p0 = right(nodes[shortKey]), p1 = left(nodes.pt);
-            drawPacketPill(ctx, p0.x + (p1.x - p0.x) * st.t, p0.y + (p1.y - p0.y) * st.t, 'OSPF', '#8b6a28');
-          } else if (st.hop === 1) {
-            const pos = pointOnCurve(right(nodes.pt), left(nodes.nodered), { x: w * 0.63, y: yAt(0.70) }, st.t);
-            drawPacketPill(ctx, pos.x, pos.y, 'HTTP POST', '#8b6a28');
+            drawPacketPill(ctx, t1.x, t1.y + (b1.y - t1.y) * st.t, 'SQL Insert', '#176483');
           }
         }
       }
@@ -697,6 +698,341 @@ const Observabilidad = (() => {
       ctx.fillText(activeSummary || 'Mapa de coordenadas Tacna · Anillos SF7 / SF9 / SF12 referenciales alrededor del Gateway Tacna Centro.', 20, h - 15);
     }
 
+    function solveOspf() {
+      const L = ospf.links;
+      let norte = { reachable: false, backup: false, hops: [], pathKeys: [], cost: null, rttMs: null, nextHop: 'Sin ruta' };
+      if (!L.lanN) {
+        norte.reason = 'LAN Norte desconectada';
+      } else if (L.tn) {
+        norte = { reachable: true, backup: false, hops: ['central', 'rTacna', 'rNorte', 'pcNorte'], pathKeys: ['tn', 'lanN'], cost: 11, rttMs: 12, nextHop: 'Gi0/0 → R-NORTE' };
+      } else if (L.ts && L.ns) {
+        norte = { reachable: true, backup: true, hops: ['central', 'rTacna', 'rSur', 'rNorte', 'pcNorte'], pathKeys: ['ts', 'ns', 'lanN'], cost: 31, rttMs: 28, nextHop: 'Gi0/1 → R-SUR → R-NORTE (respaldo)' };
+      } else {
+        norte.reason = 'Subred aislada';
+      }
+
+      let sur = { reachable: false, backup: false, hops: [], pathKeys: [], cost: null, rttMs: null, nextHop: 'Sin ruta' };
+      if (L.ts) {
+        sur = { reachable: true, backup: false, hops: ['central', 'rTacna', 'rSur', 'pcSur'], pathKeys: ['ts', 'lanS'], cost: 11, rttMs: 14, nextHop: 'Gi0/1 → R-SUR' };
+      } else if (L.tn && L.ns) {
+        sur = { reachable: true, backup: true, hops: ['central', 'rTacna', 'rNorte', 'rSur', 'pcSur'], pathKeys: ['tn', 'ns', 'lanS'], cost: 31, rttMs: 30, nextHop: 'Gi0/0 → R-NORTE → R-SUR (respaldo)' };
+      } else {
+        sur.reason = 'Subred aislada';
+      }
+
+      const backupInUse = (norte.reachable && norte.backup) || (sur.reachable && sur.backup);
+      const allReachable = norte.reachable && sur.reachable;
+      return { links: { ...L }, norte, sur, backupInUse, allReachable };
+    }
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1, dy = y2 - y1;
+      const len2 = dx * dx + dy * dy;
+      if (!len2) return Math.hypot(px - x1, py - y1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function drawRouterNode(ctx, node, activeGlow) {
+      const r = 21;
+      ctx.save();
+      if (activeGlow > 0) {
+        ctx.shadowColor = node.accent || '#226a53';
+        ctx.shadowBlur = 14 * activeGlow;
+      }
+      ctx.beginPath();
+      ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = node.online ? '#1b5a47' : '#73857c';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+
+      // Cruz de router en blanco
+      ctx.strokeStyle = '#e5f5ec';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(node.x - 10, node.y); ctx.lineTo(node.x + 10, node.y);
+      ctx.moveTo(node.x, node.y - 10); ctx.lineTo(node.x, node.y + 10);
+      ctx.stroke();
+      ctx.restore();
+
+      // Etiqueta inferior
+      drawBadge(ctx, node.x, node.y + r + 14, node.title + ' · ' + node.sub, '#ffffffeb', '#143328', node.online ? '#9fd0b9' : '#ccd7d0');
+    }
+
+    function drawOspfTopology(ctx, w, h, now) {
+      const state = solveOspf();
+      ospf.hitSegments = [];
+
+      ctx.fillStyle = '#f3f7f3';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#e5ede6';
+      ctx.lineWidth = 1;
+      for (let gx = 24; gx < w; gx += 32) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let gy = 24; gy < h; gy += 32) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      // Fondos de subred /24
+      const zones = [
+        { x: 14, y: 12, zw: w * 0.27, zh: (h - 52) * 0.48, title: 'LAN NORTE · 10.40.10.0/24', fill: '#e8f3ec', border: '#c4dccd' },
+        { x: 14, y: 18 + (h - 52) * 0.50, zw: w * 0.27, zh: (h - 52) * 0.48, title: 'LAN SUR · 10.40.20.0/24', fill: '#e8f3ec', border: '#c4dccd' },
+        { x: w * 0.30, y: 12, zw: w * 0.38, zh: h - 50, title: 'NÚCLEO OSPF ÁREA 0 · ENLACES PUNTO A PUNTO', fill: '#f6faf6', border: '#d2e2d7' },
+        { x: w * 0.70, y: 12, zw: w * 0.285, zh: h - 50, title: 'LAN CENTRAL / VPS · 10.40.30.0/24', fill: '#e9f2f6', border: '#c4dbe4' }
+      ];
+      for (const z of zones) {
+        roundRect(ctx, z.x, z.y, z.zw, z.zh, 9);
+        ctx.fillStyle = z.fill;
+        ctx.fill();
+        ctx.strokeStyle = z.border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#33594a';
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(z.title, z.x + 10, z.y + 18);
+      }
+
+      const bodyH = h - 50;
+      const yAt = f => 20 + bodyH * f;
+      const nw = Math.min(168, Math.max(122, w * 0.19));
+      const nodes = {
+        pcNorte: { x: w * 0.145, y: yAt(0.28), w: nw, h: 46, icon: 'antenna', title: 'Estación Norte', sub: '10.40.10.10 · HTTP', online: ospf.links.lanN, accent: '#226a53' },
+        pcSur: { x: w * 0.145, y: yAt(0.76), w: nw, h: 46, icon: 'antenna', title: 'Estación Sur', sub: '10.40.20.10 · HTTP', online: true, accent: '#226a53' },
+        rNorte: { x: w * 0.39, y: yAt(0.28), title: 'R-NORTE', sub: '10.40.10.1', online: ospf.links.tn || (ospf.links.ts && ospf.links.ns), accent: '#226a53' },
+        rSur: { x: w * 0.39, y: yAt(0.76), title: 'R-SUR', sub: '10.40.20.1', online: ospf.links.ts || (ospf.links.tn && ospf.links.ns), accent: '#226a53' },
+        rTacna: { x: w * 0.60, y: yAt(0.52), title: 'R-TACNA', sub: '10.40.30.1', online: true, accent: '#176483' },
+        central: { x: w * 0.84, y: yAt(0.52), w: nw, h: 48, icon: 'server', title: 'Caddy / Pasarela', sub: '10.40.30.10 :8443', online: true, accent: '#176483' },
+        nodered: { x: w * 0.84, y: yAt(0.25), w: nw, h: 42, icon: 'broker', title: 'Node-RED', sub: '10.40.30.20 :1880', online: true, accent: '#1d5d48' },
+        sql: { x: w * 0.84, y: yAt(0.79), w: nw, h: 42, icon: 'db', title: 'TimescaleDB', sub: '10.40.30.30 :5432', online: true, accent: '#176483' }
+      };
+
+      const activeLinks = new Set([...state.norte.pathKeys, ...state.sur.pathKeys]);
+      const segments = [
+        { key: 'lanN', toggleable: true, p0: { x: nodes.pcNorte.x + nw / 2, y: nodes.pcNorte.y }, p1: { x: nodes.rNorte.x - 22, y: nodes.rNorte.y }, label: 'Fa0/0 · C:1', up: ospf.links.lanN },
+        { key: 'lanS', toggleable: false, p0: { x: nodes.pcSur.x + nw / 2, y: nodes.pcSur.y }, p1: { x: nodes.rSur.x - 22, y: nodes.rSur.y }, label: 'Fa0/0 · C:1', up: true },
+        { key: 'tn', toggleable: true, p0: { x: nodes.rNorte.x + 18, y: nodes.rNorte.y + 10 }, p1: { x: nodes.rTacna.x - 18, y: nodes.rTacna.y - 10 }, label: 'Gi0/0 · C:10', up: ospf.links.tn },
+        { key: 'ts', toggleable: true, p0: { x: nodes.rSur.x + 18, y: nodes.rSur.y - 10 }, p1: { x: nodes.rTacna.x - 18, y: nodes.rTacna.y + 10 }, label: 'Gi0/1 · C:10', up: ospf.links.ts },
+        { key: 'ns', toggleable: true, p0: { x: nodes.rNorte.x, y: nodes.rNorte.y + 22 }, p1: { x: nodes.rSur.x, y: nodes.rSur.y - 22 }, label: 'Gi0/2 · C:20 (Respaldo)', up: ospf.links.ns },
+        { key: 'lanC', toggleable: false, p0: { x: nodes.rTacna.x + 22, y: nodes.rTacna.y }, p1: { x: nodes.central.x - nw / 2, y: nodes.central.y }, label: '10.40.30.0/24', up: true }
+      ];
+
+      // Enlaces internos en LAN Central
+      drawLink(ctx, { x: nodes.central.x, y: nodes.central.y - 24 }, { x: nodes.nodered.x, y: nodes.nodered.y + 21 }, null, true, false, '#176483');
+      drawLink(ctx, { x: nodes.central.x, y: nodes.central.y + 24 }, { x: nodes.sql.x, y: nodes.sql.y - 21 }, null, true, false, '#176483');
+
+      for (const seg of segments) {
+        const isBackupEdge = seg.key === 'ns' && state.backupInUse && seg.up;
+        const isBackupRoute = state.backupInUse && activeLinks.has(seg.key) && (
+          (state.norte.backup && state.norte.pathKeys.includes(seg.key)) ||
+          (state.sur.backup && state.sur.pathKeys.includes(seg.key))
+        );
+        let color = '#226a53';
+        let dashed = false;
+        let width = 2.4;
+        if (!seg.up) {
+          color = '#b24334';
+          dashed = true;
+          width = 2;
+        } else if (isBackupEdge || (isBackupRoute && seg.key === 'ns')) {
+          color = '#b67a25';
+          width = 3;
+        } else if (seg.key === 'ns') {
+          color = '#7b9489';
+          dashed = true;
+          width = 1.7;
+        } else if (activeLinks.has(seg.key)) {
+          color = isBackupRoute ? '#b67a25' : '#226a53';
+          width = 2.8;
+        }
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        if (dashed) ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(seg.p0.x, seg.p0.y);
+        ctx.lineTo(seg.p1.x, seg.p1.y);
+        ctx.stroke();
+        ctx.restore();
+
+        const mx = (seg.p0.x + seg.p1.x) / 2;
+        const my = (seg.p0.y + seg.p1.y) / 2 + (seg.key === 'ns' ? 0 : seg.key === 'tn' ? -13 : seg.key === 'ts' ? 14 : -14);
+        if (!seg.up) {
+          drawBadge(ctx, mx, my, '✕ DOWN · ' + seg.label.split(' · ')[0], '#fce9e3', '#962f22', '#e8b3aa');
+        } else if (seg.key === 'ns' && state.backupInUse) {
+          drawBadge(ctx, mx, my, '★ RESPALDO ACTIVO · C:20', '#fff2db', '#885310', '#e8c88c');
+        } else {
+          drawBadge(ctx, mx, my, seg.label, '#ffffffeb', '#26493c', '#c8dbd0');
+        }
+
+        if (seg.toggleable) ospf.hitSegments.push({ key: seg.key, p0: seg.p0, p1: seg.p1 });
+      }
+
+      // Animaciones ICMP / Traceroute / HTTP
+      const glows = {};
+      let activeSummary = '';
+      for (const pulse of ospf.pulses) {
+        const elapsed = now - pulse.started;
+        const total = pulse.durationMs;
+        if (elapsed < 0 || elapsed >= total) continue;
+        const hops = pulse.hops;
+        if (hops.length < 2) continue;
+        const segCount = hops.length - 1;
+        const prog = (elapsed / total) * segCount;
+        const idx = Math.min(segCount - 1, Math.floor(prog));
+        const t = prog - idx;
+        const a = nodes[hops[idx]];
+        const b = nodes[hops[idx + 1]];
+        if (!a || !b) continue;
+        glows[hops[idx]] = 0.8;
+        glows[hops[idx + 1]] = 0.8;
+        drawPacketPill(ctx, a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, pulse.label, pulse.color);
+        activeSummary = pulse.summary;
+      }
+
+      drawBox(ctx, nodes.pcNorte, glows.pcNorte || 0);
+      drawBox(ctx, nodes.pcSur, glows.pcSur || 0);
+      drawBox(ctx, nodes.central, glows.central || 0);
+      drawBox(ctx, nodes.nodered, glows.nodered || 0);
+      drawBox(ctx, nodes.sql, glows.sql || 0);
+      drawRouterNode(ctx, nodes.rNorte, glows.rNorte || 0);
+      drawRouterNode(ctx, nodes.rSur, glows.rSur || 0);
+      drawRouterNode(ctx, nodes.rTacna, glows.rTacna || 0);
+
+      roundRect(ctx, 10, h - 30, w - 20, 22, 6);
+      ctx.fillStyle = activeSummary ? '#e6f3ec' : state.backupInUse ? '#fff2db' : !state.allReachable ? '#fce9e3' : '#ebf1ec';
+      ctx.fill();
+      ctx.strokeStyle = '#d5e0d8';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#183f32';
+      ctx.font = '600 11px system-ui, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        activeSummary || 'Simulador OSPF interactivo · Haz clic en un enlace punto a punto (Gi0/0, Gi0/1, Gi0/2) o usa los interruptores para probar conmutación.',
+        20, h - 15
+      );
+    }
+
+    function renderOspfPanel() {
+      const stateEl = find('ospf-state');
+      const rowsEl = find('ospf-route-rows');
+      const cliEl = find('ospf-cli');
+      if (!stateEl || !rowsEl || !cliEl) return;
+      const st = solveOspf();
+
+      if (!st.allReachable) {
+        stateEl.textContent = 'Subred aislada · Corte activo';
+        stateEl.className = 'pill offline';
+      } else if (st.backupInUse) {
+        stateEl.textContent = 'OSPF conmutado · Respaldo';
+        stateEl.className = 'pill queued';
+      } else {
+        stateEl.textContent = 'OSPF convergido · Primaria';
+        stateEl.className = 'pill online';
+      }
+
+      const defs = [
+        ['10.40.10.0/24 (Norte)', st.norte],
+        ['10.40.20.0/24 (Sur)', st.sur]
+      ];
+      rowsEl.replaceChildren(...defs.map(([subnet, r]) => {
+        const tr = document.createElement('tr');
+        tr.append(
+          cell('th', subnet),
+          cell('td', r.reachable ? r.nextHop : r.reason),
+          cell('td', r.reachable ? String(r.cost) : '∞'),
+          cell('td', r.reachable ? r.rttMs + ' ms' : 'Timeout')
+        );
+        return tr;
+      }));
+
+      cliEl.textContent = ospf.cli;
+      const mapIds = { tn: 'ospf-link-tn', ts: 'ospf-link-ts', ns: 'ospf-link-ns', lanN: 'ospf-link-lan-n' };
+      for (const [k, id] of Object.entries(mapIds)) {
+        const el = find(id);
+        if (el) el.checked = ospf.links[k];
+      }
+    }
+
+    function switchToOspfMode() {
+      if (mode === 'ospf') return;
+      mode = 'ospf';
+      if (typeof document !== 'undefined') {
+        document.querySelectorAll('[data-map-mode]').forEach(item => {
+          const active = item.dataset.mapMode === 'ospf';
+          item.classList.toggle('is-active', active);
+          item.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+      }
+    }
+
+    function spawnOspfPulse(hops, label, color, summary, durationMs = 1500) {
+      if (!reducedMotion() && hops.length >= 2) {
+        ospf.pulses.push({ hops, label, color, summary, started: performance.now(), durationMs });
+        while (ospf.pulses.length > 6) ospf.pulses.shift();
+        ensureAnimation();
+      }
+    }
+
+    function triggerOspfAction(action) {
+      switchToOspfMode();
+      const st = solveOspf();
+      if (action === 'reset') {
+        ospf.links = { tn: true, ts: true, ns: true, lanN: true };
+        const fresh = solveOspf();
+        ospf.cli = 'R-TACNA# no shutdown (todos los enlaces restaurados)\nOSPF FULL/DR en Gi0/0 (Norte, costo 10) y Gi0/1 (Sur, costo 10)\nConvergencia primaria activa: Norte ' + fresh.norte.rttMs + ' ms · Sur ' + fresh.sur.rttMs + ' ms.';
+        renderOspfPanel();
+        drawCanvas();
+        return;
+      }
+
+      if (action === 'ping') {
+        if (st.norte.reachable) {
+          const rev = [...st.norte.hops, ...[...st.norte.hops].slice(0, -1).reverse()];
+          spawnOspfPulse(rev, 'ICMP', '#176483', 'Ping ICMP 10.40.30.10 ⇄ 10.40.10.10 · RTT ' + st.norte.rttMs + ' ms (' + (st.norte.backup ? 'vía respaldo R-SUR' : 'ruta primaria') + ')', 1650);
+          ospf.cli = 'PC-CENTRAL> ping 10.40.10.10\nRespuesta desde 10.40.10.10: bytes=32 tiempo=' + st.norte.rttMs + 'ms TTL=' + (64 - (st.norte.hops.length - 1)) + '\nPaquetes: enviados = 4, recibidos = 4, perdidos = 0 (0% perdidos)';
+        } else {
+          ospf.cli = 'PC-CENTRAL> ping 10.40.10.10\nTiempo de espera agotado para esta solicitud (100% perdidos: ' + st.norte.reason + ').';
+        }
+      } else if (action === 'trace') {
+        if (st.norte.reachable) {
+          spawnOspfPulse(st.norte.hops, 'TRACE', '#226a53', 'Traceroute hacia 10.40.10.10: ' + st.norte.hops.length + ' saltos (costo OSPF ' + st.norte.cost + ')', 1550);
+          const hopIp = {
+            central: '10.40.30.10 [Pasarela]',
+            rTacna: '10.40.30.1  [R-TACNA]',
+            rSur: '10.40.23.2  [R-SUR · Respaldo]',
+            rNorte: '10.40.12.1  [R-NORTE]',
+            pcNorte: '10.40.10.10 [Estación Norte]'
+          };
+          ospf.cli = 'PC-CENTRAL> tracert 10.40.10.10\n' + st.norte.hops.slice(1).map((h, i) => '  ' + (i + 1) + '   ' + Math.round(st.norte.rttMs * (i + 1) / (st.norte.hops.length - 1)) + ' ms   ' + hopIp[h]).join('\n');
+        } else {
+          ospf.cli = 'PC-CENTRAL> tracert 10.40.10.10\n  1   1 ms   10.40.30.1 [R-TACNA] -> Destino inaccesible.';
+        }
+      } else if (action === 'http') {
+        const lines = [];
+        if (st.norte.reachable) {
+          spawnOspfPulse([...st.norte.hops].reverse(), 'HTTP 200', '#226a53', 'POST HTTP /riegoguard/red desde Norte y Sur hacia 10.40.30.10', 1600);
+          lines.push('Norte (10.40.10.10) -> POST HTTPS 200 OK · RTT ' + (st.norte.rttMs + 4) + ' ms');
+        } else {
+          lines.push('Norte (10.40.10.10) -> ERR_HOST_UNREACHABLE (' + st.norte.reason + ')');
+        }
+        if (st.sur.reachable) {
+          spawnOspfPulse([...st.sur.hops].reverse(), 'HTTP 200', '#1d5d48', 'POST HTTP /riegoguard/red desde Sur (' + (st.sur.backup ? 'vía R-NORTE' : 'directo') + ')', 1600);
+          lines.push('Sur   (10.40.20.10) -> POST HTTPS 200 OK · RTT ' + (st.sur.rttMs + 4) + ' ms');
+        } else {
+          lines.push('Sur   (10.40.20.10) -> ERR_HOST_UNREACHABLE (' + st.sur.reason + ')');
+        }
+        ospf.cli = 'PASARELA> ciclo telemetría HTTP\n' + lines.join('\n');
+      }
+      renderOspfPanel();
+      drawCanvas();
+    }
+
     function drawCanvas(now = performance.now()) {
       const canvas = find('network-map');
       if (!canvas) return;
@@ -714,6 +1050,7 @@ const Observabilidad = (() => {
       ctx.scale(ratio, ratio);
       const data = latestData || { central: [] };
       if (mode === 'geo') drawGeoMap(ctx, width, height, data, latestConnected, now);
+      else if (mode === 'ospf') drawOspfTopology(ctx, width, height, now);
       else drawTopology(ctx, width, height, data, latestConnected, now);
       ctx.restore();
     }
@@ -930,7 +1267,8 @@ const Observabilidad = (() => {
       if (typeof document !== 'undefined') {
         document.querySelectorAll('[data-map-mode]').forEach(btn => {
           btn.addEventListener('click', () => {
-            mode = btn.dataset.mapMode === 'geo' ? 'geo' : 'topology';
+            const next = btn.dataset.mapMode;
+            mode = next === 'geo' ? 'geo' : next === 'ospf' ? 'ospf' : 'topology';
             document.querySelectorAll('[data-map-mode]').forEach(item => {
               const active = item === btn;
               item.classList.toggle('is-active', active);
@@ -940,6 +1278,51 @@ const Observabilidad = (() => {
           });
         });
       }
+      const toggleMap = { 'ospf-link-tn': 'tn', 'ospf-link-ts': 'ts', 'ospf-link-ns': 'ns', 'ospf-link-lan-n': 'lanN' };
+      const toggleLabels = { tn: 'R-TACNA ↔ R-NORTE (Gi0/0)', ts: 'R-TACNA ↔ R-SUR (Gi0/1)', ns: 'Respaldo R-NORTE ↔ R-SUR (Gi0/2)', lanN: 'LAN Norte 10.40.10.0/24' };
+      for (const [id, key] of Object.entries(toggleMap)) {
+        const el = find(id);
+        if (el) {
+          el.addEventListener('change', () => {
+            ospf.links[key] = el.checked;
+            switchToOspfMode();
+            const st = solveOspf();
+            ospf.cli = 'Enlace ' + toggleLabels[key] + ': ' + (el.checked ? 'UP (no shutdown)' : 'DOWN (shutdown)') + '\n'
+              + (st.backupInUse ? 'OSPF recalculado: ruta de respaldo activa (costo 31).'
+                : st.allReachable ? 'OSPF convergido en ruta primaria (costo 11).'
+                : 'ALERTA: ' + (st.norte.reason || st.sur.reason));
+            renderOspfPanel();
+            drawCanvas();
+          });
+        }
+      }
+      for (const [id, act] of [['ospf-ping', 'ping'], ['ospf-trace', 'trace'], ['ospf-http', 'http'], ['ospf-reset', 'reset']]) {
+        const btn = find(id);
+        if (btn) btn.addEventListener('click', () => triggerOspfAction(act));
+      }
+      const canvas = find('network-map');
+      if (canvas) {
+        canvas.addEventListener('click', (event) => {
+          if (mode !== 'ospf' || !ospf.hitSegments.length) return;
+          const rect = canvas.getBoundingClientRect();
+          const px = event.clientX - rect.left;
+          const py = event.clientY - rect.top;
+          for (const seg of ospf.hitSegments) {
+            if (distToSegment(px, py, seg.p0.x, seg.p0.y, seg.p1.x, seg.p1.y) <= 14) {
+              ospf.links[seg.key] = !ospf.links[seg.key];
+              const st = solveOspf();
+              ospf.cli = 'Enlace ' + toggleLabels[seg.key] + ': ' + (ospf.links[seg.key] ? 'UP (no shutdown)' : 'DOWN (shutdown)') + '\n'
+                + (st.backupInUse ? 'OSPF recalculado: ruta de respaldo activa (costo 31).'
+                  : st.allReachable ? 'OSPF convergido en ruta primaria (costo 11).'
+                  : 'ALERTA: ' + (st.norte.reason || st.sur.reason));
+              renderOspfPanel();
+              drawCanvas();
+              break;
+            }
+          }
+        });
+      }
+      renderOspfPanel();
       const replayBtn = find('network-replay');
       if (replayBtn) {
         replayBtn.addEventListener('click', () => {
@@ -976,7 +1359,7 @@ const Observabilidad = (() => {
       find('network-evidence').replaceChildren(...notes);
     }
 
-    return { sensors, network };
+    return { sensors, network, ospfState: solveOspf };
   }
   return { create };
 })();

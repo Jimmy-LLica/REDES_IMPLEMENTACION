@@ -422,3 +422,24 @@ tbody tr:nth-child(even) { background: #fafcf9; }
 .lora-console-links { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5ede7; }
 .lora-console-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lora-console-actions .button { text-decoration: none; }
+
+/* Simulador OSPF en tarjeta de redes y Comparativa E4 */
+.ospf-links { display: grid; gap: 7px; margin-bottom: 12px; }
+.ospf-link-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 10px; border: 1px solid #dce8e0; border-radius: 8px; background: #f8fbf8; cursor: pointer; }
+.ospf-link-row strong { display: block; font-size: 12px; color: #193e32; }
+.ospf-link-row small { display: block; font-size: 10px; color: var(--muted); }
+.ospf-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 11px; }
+.ospf-actions .button { padding: 6px 10px; min-height: 30px; font-size: 11px; }
+.ospf-cli { margin: 10px 0 0; padding: 9px 11px; border-radius: 8px; background: #142821; color: #d6efe2; font: 11px/1.45 Consolas, "IBM Plex Mono", monospace; max-height: 118px; overflow: auto; white-space: pre-wrap; }
+
+.e4-controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 12px; align-items: end; margin-top: 14px; }
+.e4-controls label { display: grid; gap: 5px; font-size: 12px; font-weight: 650; color: var(--ink); }
+.e4-controls select { width: 100%; padding: 8px 10px; border: 1px solid #c8d8ce; border-radius: 7px; background: #fff; color: var(--ink); font-size: 13px; }
+.e4-impact { margin-top: 17px; }
+.e4-chart-card { margin-bottom: 17px; }
+.e4-chart-canvas { width: 100%; height: 250px; display: block; margin-bottom: 14px; }
+.e4-saving-badge { display: inline-block; padding: 2px 7px; border-radius: 99px; background: #e3f0df; color: #1f6247; font-size: 11px; font-weight: 700; }
+.e4-refs { margin-top: 15px; padding: 14px 17px; }
+.e4-ref-list { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 7px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.e4-ref-list strong { color: var(--ink); }
+@media (max-width: 960px) { .e4-controls { grid-template-columns: 1fr; } }

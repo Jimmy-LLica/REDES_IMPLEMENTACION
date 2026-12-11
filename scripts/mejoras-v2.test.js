@@ -284,3 +284,33 @@ test('El controlador Node-RED acumula hasta 12 tramas LoRaWAN recientes sin dupl
   assert.equal(frames[11].rf.fcnt, 2);
   assert.equal(frames[0].rf.rawHex.length, 92);
 });
+
+test('E4 con referencias FAO/MIDAGRI y ETc SENAMHI cuantifica ahorro realista y pérdidas evitadas', () => {
+  const soilTypes = agro.FARMS['tacna-norte'].soilTypes;
+  const soil = soilTypes.map(t => (agro.PROFILES[t].lower + agro.PROFILES[t].upper) / 2);
+  for (const crop of Object.keys(model.CROPS)) {
+    const grav = model.experiment({ soil, soilTypes, flow: 12, pressure: 1.8, baseline: 'gravedad_peru', crop });
+    const gCmp = model.compare(grav);
+    assert.equal(grav[0].baseline, 'gravedad_peru');
+    assert.equal(grav[0].crop, crop);
+    assert.ok(gCmp.savedPct > 45);
+    assert.ok(grav[1].excessLiters > grav[0].excessLiters);
+    assert.ok(gCmp.excessAvoided > 0);
+    assert.ok(gCmp.savedM3HaYear > 0);
+    assert.ok(gCmp.bandGain > 0);
+
+    const sup = model.experiment({ soil, soilTypes, flow: 12, pressure: 1.8, baseline: 'superficie_fao', crop });
+    assert.ok(model.compare(sup).savedPct > 35);
+  }
+});
+
+test('E4 con aspersión fija FAO logra ahorro > 20 % y calibrado conserva compatibilidad base', () => {
+  const soilTypes = agro.FARMS['tacna-sur'].soilTypes;
+  const soil = soilTypes.map(t => (agro.PROFILES[t].lower + agro.PROFILES[t].upper) / 2);
+  const sprRes = model.experiment({ soil, soilTypes, flow: 12, pressure: 1.8, baseline: 'aspersion_temporizador', crop: 'oregano_caplina' });
+  const sprCmp = model.compare(sprRes);
+  assert.ok(sprCmp.savedPct > 20);
+  const baseRes = model.experiment();
+  assert.deepEqual(baseRes.map(r => r.liters), [3864, 4032]);
+  assert.equal(baseRes[0].baseline, 'calibrado');
+});

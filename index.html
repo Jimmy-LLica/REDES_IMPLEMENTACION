@@ -75,47 +75,54 @@
         <div class="network-grid">
           <article class="card analytics-wide">
             <div class="card-heading network-toolbar">
-              <div><h2>Topología y tráfico LoRaWAN en vivo</h2><p>Recorrido por salto desde los nodos en campo hasta Node-RED y TimescaleDB, con espectro AU915.</p></div>
+              <div><h2>Topología y tráfico de red en vivo</h2><p>Recorrido por salto LoRaWAN AU915, red troncal IPv4/OSPF interactiva y mapa RF de Tacna.</p></div>
               <div class="network-actions">
                 <div class="mode-switch" role="group" aria-label="Modo de visualización de red">
-                  <button type="button" class="mode-btn is-active" data-map-mode="topology" aria-pressed="true">Topología animada</button>
+                  <button type="button" class="mode-btn is-active" data-map-mode="topology" aria-pressed="true">Topología LoRaWAN</button>
+                  <button type="button" class="mode-btn" data-map-mode="ospf" aria-pressed="false">Red IPv4 / OSPF</button>
                   <button type="button" class="mode-btn" data-map-mode="geo" aria-pressed="false">Mapa RF Tacna</button>
                 </div>
                 <button type="button" class="button outline" id="network-replay" disabled><svg><use href="#i-play"/></svg> Reproducir última trama</button>
               </div>
             </div>
-            <canvas id="network-map" class="network-stage-canvas" aria-label="Topología animada LoRaWAN y mapa de cobertura RF de las cuatro parcelas"></canvas>
+            <canvas id="network-map" class="network-stage-canvas" aria-label="Topología animada LoRaWAN, red IPv4 OSPF interactiva y mapa RF de las cuatro parcelas"></canvas>
             <div class="spectrum-wrap">
               <div class="spectrum-head"><strong>Espectro AU915 (Canales 0–7 · 125 kHz)</strong><span>Frecuencia activa y conteo de tramas recibidas por canal</span></div>
               <div id="lora-spectrum" class="lora-spectrum" aria-label="Actividad por canal AU915"></div>
             </div>
-            <p class="network-note">En Topología animada cada uplink dispara un paquete animado proporcional a su Time-on-Air (SF7–SF12). En Mapa RF Tacna se muestran las coordenadas reales y los anillos de sensibilidad del gateway.</p>
+            <p class="network-note">En <strong>Topología LoRaWAN</strong> cada uplink anima el paquete según su Time-on-Air (SF7–SF12). En <strong>Red IPv4 / OSPF</strong> puedes cortar enlaces haciendo clic o usando los interruptores para ver la convergencia por ruta de respaldo. En <strong>Mapa RF Tacna</strong> se muestran coordenadas reales y sensibilidad.</p>
             <div id="network-evidence" role="status"></div>
             <details class="network-test"><summary>Alcance y verificación del plan v2</summary>
               <div class="table-scroll"><table class="network-table"><thead><tr><th>Mejora</th><th>Dónde comprobarla</th><th>Alcance actual</th></tr></thead><tbody>
                 <tr><th>LoRaWAN y MQTT</th><td>Redes · recepción por parcela</td><td>OTAA, gateway, ChirpStack y suscripción MQTT. Verifica uplinks vigentes de Norte, Sur y Este.</td></tr>
-                <tr><th>Packet Tracer</th><td>Redes · diagnóstico y pruebas de corte</td><td>Tres routers OSPF, enlace de respaldo y pasarela HTTPS. LoRaWAN tiene prioridad si ambas fuentes envían la misma parcela.</td></tr>
+                <tr><th>Red troncal IPv4 y OSPF</th><td>Redes · diagrama web Red IPv4 / OSPF</td><td>Tres routers OSPF Area 0, subredes /24, ruta de respaldo, Ping ICMP, Traceroute y pruebas de corte interactivas directo en el navegador.</td></tr>
                 <tr><th>Cuatro parcelas y 64 sondas</th><td>Enlace ESP32 · selecciona cada parcela</td><td>16 ADC por parcela en v3. Un fallo tolerado por sector, dos fallos inhiben el sector. Las lecturas vencidas quedan identificadas.</td></tr>
                 <tr><th>Suelos y cobertura</th><td>Parcela 3D · selecciona la parcela; Central · despliega cobertura</td><td>Cuatro perfiles, bandas y calibración independientes. El radio es un supuesto geométrico y el porcentaje representa disponibilidad de sondas.</td></tr>
                 <tr><th>Histórico y gráficos</th><td>Central · estado SQL; Analítica · parcela y periodo</td><td>Cola en disco, PostgreSQL y TimescaleDB. Gráficos web de redes, agua y sensores. La recepción de paquetes alimenta el histórico.</td></tr>
                 <tr><th>RF y payload</th><td>Redes · RSSI, SNR, SF, ToA y FCnt</td><td>46 bytes de aplicación para 16 ADC. RSSI, SNR y colisiones son aproximaciones del modelo de radio. Entrega estimada entre tramas de una sesión.</td></tr>
-                <tr><th>Comparativa E4</th><td>Comparativa E4 · captura con Wokwi vigente</td><td>Proyección de siete días desde la captura actual, con las mismas condiciones iniciales para ambas estrategias.</td></tr>
-                <tr><th>Puntos pendientes del plan original</th><td>Para ampliar y validar</td><td>Mapa cartográfico base, medición de error frente a humedad de referencia y gráfico de deriva térmica, evaluación completa de colisiones y cobertura agronómica de campo. El informe Microsoft publicado sigue siendo opcional.</td></tr>
+                <tr><th>Comparativa E4</th><td>Comparativa E4 · línea base Tacna</td><td>Proyección de siete días frente a riego tradicional de Tacna o temporizador fijo, con eficiencia de aplicación y percolación sobre capacidad de campo.</td></tr>
+                <tr><th>Puntos pendientes del plan original</th><td>Para ampliar y validar</td><td>Medición de error frente a humedad de referencia y calibración agronómica de campo. El informe Microsoft publicado sigue siendo opcional.</td></tr>
               </tbody></table></div>
             </details>
           </article>
           <article class="card">
-            <div class="card-heading"><div><h2>Packet Tracer</h2><p>IPv4 · OSPF · HTTP</p></div><span class="pill neutral" id="lab-packet">Sin diagnóstico</span></div>
-            <ol class="network-path" aria-label="Ruta de Packet Tracer">
-              <li><b>Norte y Sur</b><small>Dos LAN /24</small></li>
-              <li><b>3 routers OSPF</b><small>Respaldo Norte–Sur</small></li>
-              <li><b>Pasarela</b><small>10.40.30.10</small></li>
-              <li><b>Node-RED</b><small id="network-http">POST HTTP</small></li>
-            </ol>
+            <div class="card-heading"><div><h2>Red troncal IPv4 · OSPF</h2><p>Subredes /24 · 3 routers · Simulación web</p></div><span class="pill online" id="ospf-state">OSPF convergido · Primaria</span></div>
+            <div class="ospf-links" role="group" aria-label="Control de enlaces IPv4 y OSPF">
+              <label class="ospf-link-row"><span><strong>R-TACNA ↔ R-NORTE</strong><small>Gi0/0 · Costo OSPF 10</small></span><input type="checkbox" id="ospf-link-tn" role="switch" class="switch" checked></label>
+              <label class="ospf-link-row"><span><strong>R-TACNA ↔ R-SUR</strong><small>Gi0/1 · Costo OSPF 10</small></span><input type="checkbox" id="ospf-link-ts" role="switch" class="switch" checked></label>
+              <label class="ospf-link-row"><span><strong>Respaldo R-NORTE ↔ R-SUR</strong><small>Gi0/2 · Costo OSPF 20</small></span><input type="checkbox" id="ospf-link-ns" role="switch" class="switch" checked></label>
+              <label class="ospf-link-row"><span><strong>LAN Norte 10.40.10.0/24</strong><small>R-NORTE ↔ Estación Norte</small></span><input type="checkbox" id="ospf-link-lan-n" role="switch" class="switch" checked></label>
+            </div>
+            <div class="ospf-actions">
+              <button type="button" class="button outline" id="ospf-ping">Ping ICMP</button>
+              <button type="button" class="button outline" id="ospf-trace">Traceroute</button>
+              <button type="button" class="button outline" id="ospf-http">Tráfico HTTP</button>
+              <button type="button" class="button outline" id="ospf-reset">Restaurar</button>
+            </div>
             <div class="table-scroll"><table class="network-table">
-              <thead><tr><th>Estación</th><th>HTTP virtual</th><th>POST a Node-RED</th></tr></thead><tbody id="lab-packet-rows"></tbody>
+              <thead><tr><th>Subred</th><th>Ruta activa</th><th>Costo</th><th>RTT</th></tr></thead><tbody id="ospf-route-rows"></tbody>
             </table></div>
-            <p class="network-note">Los ms miden ida y vuelta de la solicitud HTTP. Usa ICMP en Cisco para comprobar la conectividad IP.</p>
+            <pre id="ospf-cli" class="ospf-cli" aria-live="polite"></pre>
           </article>
           <article class="card">
             <div class="card-heading"><div><h2>LoRaWAN y MQTT</h2><p>AU915 · OTAA · tres nodos simulados</p></div><span class="pill neutral" id="lab-mqtt">Sin estado MQTT</span></div>
@@ -167,12 +174,11 @@
         </article>
         <article class="card network-readings">
           <div class="card-heading"><div><h2>Pruebas de conectividad</h2><p>Registra el estado normal, aplica el cambio y toma otra observación al recuperar el enlace.</p></div></div>
-          <details class="network-test"><summary>Packet Tracer · demostrar conmutación OSPF</summary>
-            <p>Comprueba dos vecinos en <strong>R-TACNA</strong> con <code>show ip ospf neighbor</code> y haz <code>tracert 10.40.10.10</code> desde <strong>PC-CENTRAL</strong>. En R-TACNA apaga <code>GigabitEthernet0/0</code>. Después de converger, Norte debe alcanzarse vía <strong>R-SUR</strong>. Repite el trazado y comprueba que vuelve a aumentar el contador de Norte en RiegoGuard. Termina con <code>no shutdown</code>.</p>
+          <details class="network-test"><summary>IPv4 / OSPF · demostrar conmutación por ruta de respaldo</summary>
+            <p>Cambia la vista superior a <strong>Red IPv4 / OSPF</strong>. En el estado inicial, <code>10.40.10.0/24</code> (Norte) alcanza el servidor vía <code>R-NORTE → R-TACNA</code> con costo OSPF <code>11</code>. Apaga <code>R-TACNA ↔ R-NORTE (Gi0/0)</code> desde el interruptor o haciendo clic directo sobre ese enlace en el diagrama: OSPF recalcula en vivo y conmuta la ruta por <code>R-NORTE → R-SUR → R-TACNA</code> (costo <code>31</code>). Pulsa <strong>Ping ICMP</strong> o <strong>Traceroute</strong> para comprobar los 3 saltos.</p>
           </details>
-          <details class="network-test"><summary>Packet Tracer · aislar Tacna Norte</summary>
-            <p>En Realtime, ejecuta las estaciones y la pasarela. Comprueba el ping con Add Simple PDU y verifica las interfaces en ambos extremos con <code>show ip interface brief</code>. Si LoRaWAN está alimentando Norte y Sur, pausa LWN y espera que venzan sus muestras antes de esta prueba.</p>
-            <p>En R-NORTE ejecuta <code>enable</code>, <code>configure terminal</code>, <code>interface GigabitEthernet0/0</code> y <code>shutdown</code>. Comprueba que Norte deja de recibir, mientras Sur sigue. Restablece con <code>no shutdown</code>. En Simulation filtra ARP, ICMP, TCP y HTTP para seguir el recorrido; vuelve a Realtime para comprobar la vigencia.</p>
+          <details class="network-test"><summary>IPv4 / OSPF · aislar la subred de Tacna Norte</summary>
+            <p>Con el diagrama en <strong>Red IPv4 / OSPF</strong>, desactiva <strong>LAN Norte 10.40.10.0/24</strong> (o corta ambos enlaces hacia <code>R-NORTE</code>). Verás que la subred <code>10.40.10.0/24</code> queda inalcanzable y el tráfico HTTP falla hacia Norte, mientras <code>10.40.20.0/24</code> (Sur) continúa operativa. Pulsa <strong>Restaurar</strong> para recuperar la convergencia primaria.</p>
           </details>
           <details class="network-test"><summary>LoRaWAN · corte del gateway y recuperación</summary>
             <p>En el VPS, entra a <code>cd /root/riegoguard/current/integrations</code>. Para interrumpir el paso Semtech UDP ejecuta <code>docker compose --env-file /root/riegoguard/stack.env stop gateway-bridge</code>. La sesión MQTT puede seguir conectada. Las muestras LoRaWAN vencen a los 90 s.</p>
@@ -319,7 +325,6 @@
             <div class="integration-links" id="integration-links" hidden><a id="editor-link" href="/" target="_top">Abrir editor <svg><use href="#i-arrow"/></svg></a><a id="state-link" href="/riegoguard/estado" target="_top">Ver estado JSON <svg><use href="#i-arrow"/></svg></a></div>
             <div class="integration-links" id="simulator-downloads" hidden>
               <a href="/descargas/RiegoGuard-Wokwi.zip" download>Descargar proyecto Wokwi <svg><use href="#i-download"/></svg></a>
-              <a href="/descargas/RiegoGuard-Red.pkt" download>Descargar topología Cisco <svg><use href="#i-download"/></svg></a>
             </div>
           </section>
         </div>
@@ -337,8 +342,8 @@
         </div>
         <div class="farm-grid" id="farm-grid"></div>
         <div class="card method"><div><h2>Histórico SQL</h2><p id="storage-status">Esperando el estado de la base de datos.</p></div></div>
-        <div class="card method"><svg><use href="#i-wifi"/></svg><div><h2>Enlace de Packet Tracer</h2><p id="packet-status">Esperando el diagnóstico de la pasarela.</p></div></div>
-        <p class="central-note" id="central-note">Abre el panel desde Node-RED para recibir muestras de Wokwi y Packet Tracer.</p>
+        <div class="card method"><svg><use href="#i-wifi"/></svg><div><h2>Arquitectura de red activa</h2><p id="packet-status">Comprobando enlaces LoRaWAN, MQTT y red troncal IPv4/OSPF.</p></div></div>
+        <p class="central-note" id="central-note">Abre el panel desde Node-RED para recibir muestras de Wokwi y LoRaWAN.</p>
       </section>
 
       <section id="report" aria-labelledby="report-title" hidden>
@@ -397,19 +402,72 @@
 
       <section id="experiment" aria-labelledby="experiment-title" hidden>
         <div class="page-heading">
-          <div><h1 id="experiment-title">Comparativa E4</h1><p>Siete días virtuales por estrategia en la misma parcela.</p></div>
+          <div><h1 id="experiment-title">Comparativa E4</h1><p>Evidencia cuantitativa de ahorro hídrico frente a prácticas reales de riego en Tacna.</p></div>
           <button class="button outline" id="download" disabled><svg><use href="#i-download"/></svg> Descargar CSV</button>
         </div>
-        <div class="card method"><svg><use href="#i-info"/></svg><div><h2>Condiciones del ensayo</h2><p id="e4-input" role="status">Esperando una captura de la sesión.</p><p>Ambas estrategias comparten el suelo, caudal y presión capturados, el mismo secado y un paso de 1 minuto. El horario fijo asigna 12 minutos diarios a cada sector, desde las 06:00. E4 proyecta siete días virtuales.</p><button class="button outline" id="e4-run">Capturar datos y ejecutar E4</button></div></div>
+        <div class="card method"><svg><use href="#i-info"/></svg><div>
+          <h2>Condiciones del ensayo (7 días virtuales · 400 m²)</h2>
+          <p id="e4-method-note">Comparación física con eficiencia de aplicación y percolación profunda sobre capacidad de campo.</p>
+          <p id="e4-input" role="status">Cargando perfil agronómico de Tacna…</p>
+          <div class="e4-controls">
+            <label>Parcela evaluada
+              <select id="e4-farm">
+                <option value="tacna-norte" selected>Tacna Norte (Arenoso / Franco)</option>
+                <option value="tacna-sur">Tacna Sur (Franco-arcilloso / Franco)</option>
+                <option value="tacna-este">Tacna Este (Franco / Franco-arenoso)</option>
+                <option value="tacna-centro">Tacna Centro (4 perfiles Wokwi)</option>
+              </select>
+            </label>
+            <label>Cultivo y temporada en Tacna
+              <select id="e4-crop">
+                <option value="olivo_anual" selected>Olivo · La Yarada (promedio anual · ETc 1,33 mm/d)</option>
+                <option value="olivo_verano">Olivo · La Yarada (pico verano · ETc 2,43 mm/d)</option>
+                <option value="oregano_caplina">Orégano · Valle del Caplina (ETc 1,98 mm/d)</option>
+              </select>
+            </label>
+            <label>Línea base de comparación
+              <select id="e4-baseline">
+                <option value="gravedad_peru" selected>Gravedad tradicional Tacna · MIDAGRI/PSI 45 %</option>
+                <option value="superficie_fao">Riego superficial en parcela · FAO 60 %</option>
+                <option value="aspersion_temporizador">Aspersión / temporizador fijo · FAO 75 %</option>
+              </select>
+            </label>
+            <button class="button primary" id="e4-run">Ejecutar comparativa E4</button>
+          </div>
+        </div></div>
+        <div class="metrics e4-impact" id="e4-impact" hidden aria-label="Indicadores de ahorro hídrico">
+          <article class="metric"><span class="metric-icon green"><svg><use href="#i-water"/></svg></span><span>Ahorro de agua (7 días)</span><strong><b id="e4-saved-pct">0 %</b></strong><small class="metric-caption" id="e4-saved-liters">0 L ahorrados</small></article>
+          <article class="metric"><span class="metric-icon blue"><svg><use href="#i-leaf"/></svg></span><span>Proyección anual por hectárea</span><strong><b id="e4-saved-ha">0</b> <small>m³/ha·año</small></strong><small class="metric-caption">Escalado desde 400 m² en 7 días</small></article>
+          <article class="metric"><span class="metric-icon amber"><svg><use href="#i-alert"/></svg></span><span>Agua desperdiciada evitada</span><strong><b id="e4-excess-avoided">0</b> <small>L</small></strong><small class="metric-caption">Pérdida por aplicación y percolación</small></article>
+          <article class="metric"><span class="metric-icon lavender"><svg><use href="#i-check"/></svg></span><span>Ganancia en banda óptima</span><strong><b id="e4-band-gain">+0,0</b> <small>pp</small></strong><small class="metric-caption">Mayor estabilidad hídrica por sector</small></article>
+        </div>
         <div class="experiment-grid" id="summary"></div>
+        <section class="card e4-chart-card" id="e4-chart-card" hidden aria-labelledby="e4-chart-title">
+          <div class="card-heading"><div><h2 id="e4-chart-title">Consumo diario y desglose por tipo de suelo</h2><p>Litros aplicados por día (RiegoGuard automatizado vs línea base) e impacto por sector.</p></div></div>
+          <canvas id="e4-chart" class="e4-chart-canvas" aria-label="Comparativa diaria de consumo en litros"></canvas>
+          <div class="table-scroll"><table class="network-table">
+            <thead><tr><th>Sector</th><th>Tipo de suelo</th><th>Banda objetivo</th><th>Automatizado (L)</th><th>Línea base (L)</th><th>Ahorro</th><th>En banda (Auto vs Base)</th></tr></thead>
+            <tbody id="e4-sector-rows"></tbody>
+          </table></div>
+        </section>
         <section class="card daily-card" id="e4-daily" aria-labelledby="daily-title" hidden>
-          <div class="card-heading"><div><h2 id="daily-title">Resultados por día</h2><p>Consumo por superficie y tiempo dentro de la banda de cada sector capturada para el ensayo.</p></div></div>
+          <div class="card-heading"><div><h2 id="daily-title">Resultados por día</h2><p>Consumo total, intensidad por superficie y tiempo dentro de banda agronómica.</p></div></div>
           <div class="table-scroll"><table>
-            <thead><tr><th rowspan="2" scope="col">Día</th><th scope="colgroup" colspan="2">Automatizado</th><th scope="colgroup" colspan="2">Horario fijo</th></tr>
-              <tr><th scope="col">L/m²/día</th><th scope="col">En banda</th><th scope="col">L/m²/día</th><th scope="col">En banda</th></tr></thead>
+            <thead><tr><th rowspan="2" scope="col">Día</th><th scope="colgroup" colspan="3">RiegoGuard Automatizado</th><th scope="colgroup" colspan="3" id="e4-baseline-col">Línea base</th><th rowspan="2" scope="col">Ahorro</th></tr>
+              <tr><th scope="col">Litros</th><th scope="col">L/m²/día</th><th scope="col">En banda</th><th scope="col">Litros</th><th scope="col">L/m²/día</th><th scope="col">En banda</th></tr></thead>
             <tbody id="daily-results"></tbody>
           </table></div>
         </section>
+        <details class="card network-test e4-refs">
+          <summary>Fuentes y referencias metodológicas (FAO · SENAMHI · MIDAGRI/PSI · UNJBG)</summary>
+          <ul class="e4-ref-list">
+            <li><strong>FAO Training Manual No. 4 (Brouwer, Prins &amp; Heibloem, Anexo I):</strong> Eficiencia de aplicación de referencia en parcela de <strong>60 %</strong> para riego por superficie (50–60 % en melgas/pozas, 60–75 % en surcos), <strong>75 %</strong> para aspersión y <strong>90 %</strong> (85–95 %) para goteo localizado.</li>
+            <li><strong>FAO Irrigation and Drainage Paper No. 56 (FAO-56):</strong> Metodología de balance hídrico radicular (<em>ET</em><sub>c</sub> = <em>ET</em><sub>0</sub> × <em>K</em><sub>c</sub>) y ahorro adicional documentado del <strong>10 %–25 %</strong> al programar el corte por humedad medida del suelo frente a calendario fijo.</li>
+            <li><strong>MIDAGRI / PSI / ANA Perú:</strong> Eficiencia global reportada entre <strong>30 % y 45 %</strong> en riego tradicional por gravedad y ahorros medidos de <strong>30 % a 50 %+</strong> al migrar a riego tecnificado por goteo en costa y sierra sur.</li>
+            <li><strong>SENAMHI Tacna (Estaciones La Yarada y Calana):</strong> Evapotranspiración de referencia (<em>ET</em><sub>0</sub> Penman-Monteith) de <strong>70–184 mm/mes</strong> en La Yarada (acumulado anual <strong>1 270–1 480 mm/año</strong>) y <strong>≥ 60 mm/mes</strong> en Calana, con precipitación efectiva prácticamente nula en costa.</li>
+            <li><strong>UNJBG / INIA Tacna:</strong> Demanda hídrica referencial en Tacna de <strong>1 500–2 500 m³/ha</strong> (olivo tradicional) a <strong>3 000–5 000 m³/ha</strong> (olivo intensivo) en La Yarada, y ~<strong>6 000 m³/ha·ciclo</strong> para orégano bajo riego tradicional por gravedad en las cuencas Caplina/Sama/Locumba.</li>
+          </ul>
+        </details>
       </section>
     </main>
   </div>
