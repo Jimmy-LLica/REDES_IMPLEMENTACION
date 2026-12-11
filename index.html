@@ -195,6 +195,33 @@
             <span role="status" id="network-records">0 observaciones</span>
           </div>
         </article>
+        <article class="card network-readings" id="real-infra-card">
+          <div class="card-heading">
+            <div><h2>Auditoría real de red y línea base (SI-882)</h2><p>Sondas reales desde el nodo Node-RED sobre subredes VLSM (/28), IPv6 ULA (/64), DNS interno (UDP 53), AAA Mosquitto y kernel Linux.</p></div>
+            <button type="button" class="button outline" id="baseline-refresh">Medir línea base real</button>
+          </div>
+          <p class="network-note" id="baseline-status" role="status">Pulsa «Medir línea base real» o abre esta vista desde Node-RED para inspeccionar interfaces, handshake TCP, DNS y tablas del kernel.</p>
+          <div class="infra-grid">
+            <div>
+              <h3 class="infra-sub">Sondas reales (TCP / IPv6 / DNS)</h3>
+              <div class="table-scroll"><table class="network-table">
+                <thead><tr><th>Servicio</th><th>Zona VLSM</th><th>Protocolo</th><th>Destino</th><th>Estado</th><th>Latencia</th></tr></thead>
+                <tbody id="baseline-probes"></tbody>
+              </table></div>
+            </div>
+            <div>
+              <h3 class="infra-sub">Interfaces reales del host (Capa 2 / 3)</h3>
+              <div class="table-scroll"><table class="network-table">
+                <thead><tr><th>Interfaz</th><th>MAC (Capa 2)</th><th>IPv4 VLSM</th><th>IPv6 ULA / LLA</th></tr></thead>
+                <tbody id="baseline-ifaces"></tbody>
+              </table></div>
+            </div>
+          </div>
+          <details class="network-test" id="baseline-kernel-wrap">
+            <summary>Kernel Linux y registros DNS reales (ARP, Rutas, Sockets y CoreDNS A/AAAA/SRV/PTR)</summary>
+            <div id="baseline-kernel" class="baseline-kernel"></div>
+          </details>
+        </article>
       </section>
 
       <section id="simulation" aria-labelledby="simulation-title" hidden>

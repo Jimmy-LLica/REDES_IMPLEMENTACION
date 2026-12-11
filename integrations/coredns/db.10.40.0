@@ -1,0 +1,22 @@
+$ORIGIN 0.40.10.in-addr.arpa.
+$TTL 300
+
+@   IN  SOA     dns.riegoguard.tacna.local. admin.riegoguard.tacna.local. (
+                2026121101 ; Serial
+                3600       ; Refresh
+                900        ; Retry
+                604800     ; Expire
+                300 )      ; Minimum TTL
+
+@   IN  NS      dns.riegoguard.tacna.local.
+
+2   IN  PTR     portal.riegoguard.tacna.local.
+18  IN  PTR     lwn.riegoguard.tacna.local.
+19  IN  PTR     gw.riegoguard.tacna.local.
+34  IN  PTR     chirpstack.riegoguard.tacna.local.
+35  IN  PTR     mqtt.riegoguard.tacna.local.
+36  IN  PTR     nodered.riegoguard.tacna.local.
+37  IN  PTR     restapi.riegoguard.tacna.local.
+38  IN  PTR     dns.riegoguard.tacna.local.
+50  IN  PTR     db.riegoguard.tacna.local.
+51  IN  PTR     redis.riegoguard.tacna.local.

@@ -52,6 +52,18 @@ sed '/^RG_PUBLIC_HOST=/d; /^RG_PUBLIC_PORT=/d' stack.env > "$config"
 printf 'RG_PUBLIC_HOST=%s\nRG_PUBLIC_PORT=%s\n' "$host" "$port" >> "$config"
 mv -f "$config" stack.env
 
+configurar_firewall() {
+  local public_port="$1"
+  if command -v ufw >/dev/null 2>&1; then
+    ufw default deny incoming >/dev/null
+    ufw default allow outgoing >/dev/null
+    ufw allow 22/tcp >/dev/null
+    ufw allow "$public_port/tcp" >/dev/null
+    ufw --force enable >/dev/null
+  fi
+}
+
+configurar_firewall "$port"
 install -m 700 "$source_dir/actualizar-vps.sh" "$root/actualizar-vps.sh"
 install -m 644 "$source_dir/riegoguard-actualizar.service" /etc/systemd/system/riegoguard-actualizar.service
 install -m 644 "$source_dir/riegoguard-actualizar.timer" /etc/systemd/system/riegoguard-actualizar.timer

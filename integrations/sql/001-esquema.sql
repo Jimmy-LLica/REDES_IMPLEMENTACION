@@ -26,10 +26,16 @@ CREATE TABLE IF NOT EXISTS fact_eventos_alertas (
  ts timestamptz NOT NULL, ingestion_id text NOT NULL, farm_id text NOT NULL REFERENCES dim_parcelas,
  sector_id text NOT NULL, tipo text, severidad text, mensaje text, recuperado_offline boolean,
  PRIMARY KEY(ts,ingestion_id,sector_id,tipo));
+CREATE TABLE IF NOT EXISTS fact_linea_base_red (
+ ts timestamptz NOT NULL, ingestion_id text NOT NULL, servicio text NOT NULL,
+ zona_red text, protocolo text, puerto int, ip_destino text,
+ alcanzable boolean NOT NULL, latencia_ms real, detalle text,
+ PRIMARY KEY(ts,ingestion_id,servicio));
 SELECT create_hypertable('fact_lecturas_suelo','ts',if_not_exists=>TRUE);
 SELECT create_hypertable('fact_operacion_hidraulica','ts',if_not_exists=>TRUE);
 SELECT create_hypertable('fact_metricas_lorawan','ts',if_not_exists=>TRUE);
 SELECT create_hypertable('fact_eventos_alertas','ts',if_not_exists=>TRUE);
+SELECT create_hypertable('fact_linea_base_red','ts',if_not_exists=>TRUE);
 -- Centro conserva el orden original. Sus cuatro filas también sirven de catálogo de perfiles.
 -- En el histórico sin perfil explícito se usa el sector homólogo de ese orden original.
 ALTER TABLE fact_lecturas_suelo ADD COLUMN IF NOT EXISTS perfil_suelo text;
@@ -57,6 +63,10 @@ CREATE OR REPLACE VIEW bi_operacion AS
 CREATE OR REPLACE VIEW bi_red AS
  SELECT f.*,p.nombre,p.distancia_gw_m,p.lat,p.lon
  FROM fact_metricas_lorawan f JOIN dim_parcelas p USING(farm_id);
+CREATE OR REPLACE VIEW bi_linea_base_red AS
+ SELECT ts,ingestion_id,servicio,zona_red,protocolo,puerto,ip_destino,alcanzable,latencia_ms,detalle,
+ (ts AT TIME ZONE 'America/Lima')::date AS fecha_lima
+ FROM fact_linea_base_red;
 -- Tiempo observado válido: no se rellena un intervalo durante un corte ni entre perfiles diferentes.
 CREATE OR REPLACE VIEW bi_tiempo_banda AS
  WITH muestras AS (

@@ -28,6 +28,16 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
     const ts = new Date(p.sampledAt);
     await client.query('BEGIN');
     try {
+      if (p.kind === 'baseline') {
+        for (const probe of p.probes || []) {
+          await client.query(`INSERT INTO fact_linea_base_red
+            (ts,ingestion_id,servicio,zona_red,protocolo,puerto,ip_destino,alcanzable,latencia_ms,detalle)
+            VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING`,
+          [ts, ingestionId, probe.service, probe.zone, probe.proto, probe.port, probe.ip, Boolean(probe.ok), probe.latencyMs, probe.detail]);
+        }
+        await client.query('COMMIT');
+        return;
+      }
       if (p.kind === 'events') {
         for (const event of p.events) {
           const sector = event.title.match(/S[1-4]/)?.[0] || 'general';
@@ -119,6 +129,8 @@ function create({ root, connectionString = process.env.RG_DATABASE_URL, pool: in
   timer.unref();
   const recordEvents = (farm, boot, events) => record(farm, { kind: 'events', boot, seq: events[0].id,
     sampledAt: Date.now(), events });
-  return { record, recordEvents, flush, report, status: () => ({ ...status }), close: async () => { stopped = true; clearInterval(timer); await writing; await pool?.end(); } };
+  const recordBaseline = (sampledAt, probes) => record('red-infra', { kind: 'baseline', boot: 'red', seq: sampledAt,
+    sampledAt, probes });
+  return { record, recordEvents, recordBaseline, flush, report, status: () => ({ ...status }), close: async () => { stopped = true; clearInterval(timer); await writing; await pool?.end(); } };
 }
 module.exports = { create };

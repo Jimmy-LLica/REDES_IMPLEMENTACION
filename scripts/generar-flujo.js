@@ -92,6 +92,24 @@ try {
 return msg;`,
     wires: [['rg-http-response']]
   }),
+  editorNode('rg-baseline-http', 'http in', {
+    name: 'GET · línea base real de red', method: 'get', url: '/riegoguard/red/linea-base', upload: false,
+    x: 185, y: 795, wires: [['rg-baseline-query']]
+  }),
+  editorNode('rg-baseline-query', 'function', {
+    name: 'Sonda kernel, TCP/IPv6 y DNS', outputs: 1, x: 485, y: 795,
+    func: `
+msg.headers = { "Cache-Control": "no-store" };
+try {
+  const sonda = global.get("redSonda");
+  msg.payload = { baseline: sonda ? await sonda.probe() : null };
+} catch (error) {
+  msg.statusCode = 500;
+  msg.payload = { error: error.message || "No se pudo ejecutar la sonda de red." };
+}
+return msg;`,
+    wires: [['rg-http-response']]
+  }),
   editorNode('rg-powerbi-http', 'http in', {
     name: 'GET · informe Power BI', method: 'get', url: '/riegoguard/powerbi', upload: false,
     x: 185, y: 620, wires: [['rg-powerbi-config']]
@@ -178,7 +196,7 @@ return [
   group('rg-pipe', 'rg-native-page', 'Conducción compartida', 1, 12)
 ];
 
-nodes.push({ id: 'rg-mqtt-broker', type: 'mqtt-broker', name: 'Mosquitto local', broker: '${RG_MQTT_HOST}', port: '${RG_MQTT_PORT}',
+nodes.push({ id: 'rg-mqtt-broker', type: 'mqtt-broker', name: 'Mosquitto local', broker: '${RG_MQTT_URL}', port: '${RG_MQTT_PORT}',
   clientid: 'riegoguard-nodered', autoConnect: true, usetls: false, protocolVersion: '4', keepalive: '30', cleansession: false,
   autoUnsubscribe: true, birthTopic: '', closeTopic: '', willTopic: '' });
 nodes.push(editorNode('rg-lora-mqtt', 'mqtt in', { name: 'ChirpStack · uplinks LoRaWAN', topic: 'application/+/device/+/event/up',

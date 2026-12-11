@@ -1,0 +1,10 @@
+# Principio de mínimo privilegio (AAA / ACL por rol SI-882 Módulo 16)
+user gw-bridge
+topic readwrite au915_0/gateway/#
+
+user chirpstack
+topic readwrite au915_0/gateway/#
+topic readwrite application/#
+
+user nodered
+topic read application/+/device/+/event/up

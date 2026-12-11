@@ -234,6 +234,7 @@
     externalReport.addEventListener('toggle', () => { if (externalReport.open) loadPowerBi(); });
     find('network-capture').addEventListener('click', captureNetwork);
     find('network-export').addEventListener('click', exportNetwork);
+    find('baseline-refresh').addEventListener('click', () => loadBaseline(true));
     const showAirtime = () => set('lab-toa', format(LoRaWAN.airtime(59, Number(find('lab-sf').value)), 1) + ' ms en aire');
     find('lab-sf').addEventListener('change', showAirtime);
     showAirtime();
@@ -593,6 +594,73 @@
         finite(area.pdr, 1, ' %')];
     }));
     find('network-capture').disabled = !connected;
+    if (serverMode && !baselineLoaded && !baselineLoading) loadBaseline(false);
+  }
+
+  let baselineLoaded = false;
+  let baselineLoading = false;
+
+  async function loadBaseline(manual) {
+    if (!serverMode) {
+      set('baseline-status', 'Vista en navegador sin servidor: la auditoría real de kernel, DNS UDP 53 y subredes VLSM se ejecuta cuando abres RiegoGuard desde Node-RED/VPS.');
+      return;
+    }
+    if (baselineLoading) return;
+    baselineLoading = true;
+    const btn = find('baseline-refresh');
+    if (btn) btn.disabled = true;
+    if (manual) set('baseline-status', 'Ejecutando sondas TCP/IPv4/IPv6, DNS UDP 53 y lectura del kernel…');
+    try {
+      const response = await fetch('/riegoguard/red/linea-base', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const { baseline } = await response.json();
+      baselineLoaded = true;
+      renderBaseline(baseline);
+    } catch (error) {
+      set('baseline-status', 'No se pudo leer la línea base real: ' + error.message);
+    } finally {
+      baselineLoading = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  function renderBaseline(b) {
+    if (!b) return;
+    const okCount = (b.probes || []).filter(p => p.ok).length;
+    const flags = [
+      b.security?.vlsmSegmented ? 'VLSM /28 activo' : 'Red local',
+      b.security?.ipv6DualStack ? 'IPv6 Dual Stack activo' : 'Sin IPv6 ULA local',
+      b.security?.mqttAuthEnabled ? 'Mosquitto AAA/ACL activo' : 'MQTT local',
+      b.dns?.ok ? 'CoreDNS OK (' + format(b.dns.latencyMs, 1) + ' ms)' : b.dns?.configured ? 'CoreDNS sin respuesta' : 'Sin DNS interno'
+    ];
+    set('baseline-status', 'Medición real (' + new Date(b.at).toLocaleTimeString('es-PE', { hour12: false }) + ' · host ' + b.hostname + '): '
+      + okCount + '/' + (b.probes || []).length + ' sondas activas · ' + flags.join(' · '));
+
+    find('baseline-probes').innerHTML = tableRows((b.probes || []).map(p => [
+      p.service,
+      p.zone || '—',
+      p.proto + ' :' + p.port,
+      p.ip || '—',
+      p.ok ? 'OK · ' + p.detail : 'Fallo · ' + p.detail,
+      Number.isFinite(p.latencyMs) ? format(p.latencyMs, 2) + ' ms' : '—'
+    ]));
+
+    find('baseline-ifaces').innerHTML = tableRows((b.interfaces || []).map(i => [
+      i.name,
+      i.mac || '—',
+      (i.ipv4 || []).join(', ') || '—',
+      [...(i.ipv6Ula || []), ...(i.ipv6Lla || [])].join(' · ') || '—'
+    ]));
+
+    const kernelLines = [];
+    if (b.dns?.configured) {
+      kernelLines.push('DNS Interno (' + b.dns.server + ':53) -> A: [' + (b.dns.a || []).join(', ') + '] · AAAA: [' + (b.dns.aaaa || []).join(', ') + ']');
+      kernelLines.push('SRV _mqtt._tcp: ' + ((b.dns.srv || []).map(s => s.name + ':' + s.port).join(', ') || '—') + ' · PTR 10.40.0.50: ' + ((b.dns.ptr || []).join(', ') || '—'));
+    }
+    kernelLines.push('ARP (' + (b.arp || []).length + ' vecinos): ' + ((b.arp || []).slice(0, 8).map(a => a.ip + ' -> ' + a.mac + ' (' + a.device + ')').join(' | ') || 'sin entradas'));
+    kernelLines.push('Rutas kernel (' + (b.routes || []).length + '): ' + ((b.routes || []).slice(0, 8).map(r => r.iface + ': ' + r.destination + '/' + r.mask + ' via ' + r.gateway).join(' | ') || 'no disponible fuera de Linux'));
+    kernelLines.push('Sockets activos: ' + ((b.sockets || []).map(s => s.proto.toUpperCase() + ' LISTEN:[' + s.listenPorts.slice(0, 8).join(',') + '] ESTAB:' + s.establishedCount).join(' · ') || 'no disponible fuera de Linux'));
+    find('baseline-kernel').innerHTML = kernelLines.map(line => '<p class="network-note">' + escape(line) + '</p>').join('');
   }
 
   function captureNetwork() {

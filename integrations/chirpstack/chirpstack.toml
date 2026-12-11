@@ -15,3 +15,5 @@ enabled=["mqtt"]
 [integration.mqtt]
 server="tcp://mosquitto:1883/"
 json=true
+username="$RG_MQTT_CS_USER"
+password="$RG_MQTT_CS_PASSWORD"

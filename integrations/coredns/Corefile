@@ -1,0 +1,11 @@
+riegoguard.tacna.local:53 {
+    file /etc/coredns/db.riegoguard.tacna.local
+    log
+    errors
+}
+
+0.40.10.in-addr.arpa:53 {
+    file /etc/coredns/db.10.40.0
+    log
+    errors
+}

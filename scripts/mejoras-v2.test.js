@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -10,6 +11,8 @@ const telemetry = require('../app/telemetria');
 const model = require('../app/simulador');
 const lora = require('../app/lorawan');
 const { create } = require('../app/persistencia');
+const redSonda = require('../app/red-sonda');
+const { mosquittoHash } = require('../integrations/preparar');
 const time = 1800000000000;
 const raw = () => agro.TYPES.flatMap(t => Array(4).fill(agro.rawFor(agro.PROFILES[t].lower - 1, t)));
 const packet = extra => ({ v: 3, farm: 'tacna-centro', boot: 'v3-test', seq: 1, sampledAt: time,
@@ -313,4 +316,57 @@ test('E4 con aspersión fija FAO logra ahorro > 20 % y calibrado conserva compat
   const baseRes = model.experiment();
   assert.deepEqual(baseRes.map(r => r.liters), [3864, 4032]);
   assert.equal(baseRes[0].baseline, 'calibrado');
+});
+
+test('mosquittoHash genera formato PBKDF2-SHA512 ($7$) compatible con Mosquitto 2', () => {
+  const line = mosquittoHash('nodered', 'clave-prueba-si882');
+  const [user, hash] = line.split(':');
+  assert.equal(user, 'nodered');
+  const parts = hash.split('$');
+  assert.equal(parts.length, 5);
+  assert.equal(parts[1], '7');
+  assert.equal(parts[2], '20000');
+  assert.equal(Buffer.from(parts[3], 'base64').length, 12);
+  assert.equal(Buffer.from(parts[4], 'base64').length, 64);
+});
+
+test('red-sonda analiza tablas del kernel Linux y mide handshake TCP real', async () => {
+  const arp = redSonda.parseProcArp('IP address HW type Flags HW address Mask Device\n10.40.0.35 0x1 0x2 02:42:0a:28:00:23 * eth1\n');
+  assert.deepEqual(arp, [{ ip: '10.40.0.35', hwType: '0x1', flags: '0x2', mac: '02:42:0a:28:00:23', device: 'eth1' }]);
+
+  const routes = redSonda.parseProcRoute('Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\neth0 0000280A 00000000 0001 0 0 0 F0FFFFFF 0 0 0\n');
+  assert.equal(routes[0].destination, '10.40.0.0');
+  assert.equal(routes[0].mask, '255.255.255.240');
+
+  const sockets = redSonda.parseProcSockets('sl local_address rem_address st\n0: 2400280A:0758 00000000:0000 0A\n1: 2400280A:A100 2300280A:075B 01\n', 'tcp');
+  assert.deepEqual(sockets.listenPorts, [1880]);
+  assert.equal(sockets.establishedCount, 1);
+
+  const server = net.createServer(sock => sock.end());
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  try {
+    const okRes = await redSonda.tcpProbe('127.0.0.1', port, 1000);
+    assert.equal(okRes.ok, true);
+    assert.ok(okRes.latencyMs >= 0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+  const failRes = await redSonda.tcpProbe('127.0.0.1', port, 500);
+  assert.equal(failRes.ok, false);
+});
+
+test('La cola SQL persiste sondas de línea base en fact_linea_base_red', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rg-sql-net-'));
+  const statements = [];
+  const pool = { async connect() { return { async query(q) { statements.push(q); }, release() {} }; }, async end() {} };
+  const service = create({ root, pool, interval: 60000 });
+  await service.recordBaseline(time, [
+    { service: 'Mosquitto MQTT', zone: 'Core', proto: 'TCP', port: 1883, ip: '10.40.0.35', ok: true, latencyMs: 1.5, detail: 'OK' }
+  ]);
+  await service.flush();
+  assert.equal(service.status().pending, 0);
+  assert.equal(statements.filter(q => q.includes('INSERT INTO fact_linea_base_red')).length, 1);
+  assert.ok(statements.includes('COMMIT'));
+  await service.close();
 });

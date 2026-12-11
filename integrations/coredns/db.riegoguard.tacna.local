@@ -1,0 +1,49 @@
+$ORIGIN riegoguard.tacna.local.
+$TTL 300
+
+@       IN  SOA     dns.riegoguard.tacna.local. admin.riegoguard.tacna.local. (
+                    2026121101 ; Serial
+                    3600       ; Refresh
+                    900        ; Retry
+                    604800     ; Expire
+                    300 )      ; Minimum TTL
+
+@       IN  NS      dns.riegoguard.tacna.local.
+
+; Zona DMZ / Borde Web (10.40.0.0/28 · fd40:7ac4:0:1::/64)
+portal      IN  A       10.40.0.2
+portal      IN  AAAA    fd40:7ac4:0:1::2
+
+; Zona Campo LPWAN (10.40.0.16/28 · fd40:7ac4:0:2::/64)
+lwn         IN  A       10.40.0.18
+lwn         IN  AAAA    fd40:7ac4:0:2::18
+gw          IN  A       10.40.0.19
+gw          IN  AAAA    fd40:7ac4:0:2::19
+
+; Zona Core / Mensajeria (10.40.0.32/28 · fd40:7ac4:0:3::/64)
+chirpstack  IN  A       10.40.0.34
+chirpstack  IN  AAAA    fd40:7ac4:0:3::34
+mqtt        IN  A       10.40.0.35
+mqtt        IN  AAAA    fd40:7ac4:0:3::35
+mosquitto   IN  A       10.40.0.35
+mosquitto   IN  AAAA    fd40:7ac4:0:3::35
+nodered     IN  A       10.40.0.36
+nodered     IN  AAAA    fd40:7ac4:0:3::36
+restapi     IN  A       10.40.0.37
+restapi     IN  AAAA    fd40:7ac4:0:3::37
+dns         IN  A       10.40.0.38
+dns         IN  AAAA    fd40:7ac4:0:3::38
+
+; Zona Datos / Persistencia (10.40.0.48/28 · fd40:7ac4:0:4::/64)
+db          IN  A       10.40.0.50
+db          IN  AAAA    fd40:7ac4:0:4::50
+postgres    IN  A       10.40.0.50
+postgres    IN  AAAA    fd40:7ac4:0:4::50
+redis       IN  A       10.40.0.51
+redis       IN  AAAA    fd40:7ac4:0:4::51
+
+; Registros SRV de descubrimiento de servicios (SI-882 Modulo 15.4)
+_https._tcp         IN  SRV 0 10 8443 portal.riegoguard.tacna.local.
+_mqtt._tcp          IN  SRV 0 10 1883 mqtt.riegoguard.tacna.local.
+_postgresql._tcp    IN  SRV 0 10 5432 db.riegoguard.tacna.local.
+_lorawan._udp       IN  SRV 0 10 1700 gw.riegoguard.tacna.local.

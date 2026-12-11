@@ -25,6 +25,7 @@ async function run() {
     const centro = telemetry.accept({},input,'wokwi',ts,model.CONFIG).packet;
     assert.ok(centro); await service.record(input.farm,centro);
     await service.recordEvents(input.farm,'event-'+boot,[{id:1,title:'Válvula S1 abierta',detail:'Prueba SQL aislada',kind:'water',minute:360}]);
+    await service.recordBaseline(ts, [{ service: 'Mosquitto MQTT', zone: 'Core', proto: 'TCP', port: 1883, ip: '10.40.0.35', ok: true, latencyMs: 1.25, detail: 'Handshake TCP OK' }]);
     await service.flush();assert.equal(service.status().pending,0,service.status().error);
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);
     const sur = 'tacna-sur';
@@ -57,9 +58,9 @@ async function run() {
     // Un reintento conserva la misma clave y el mismo tiempo de adquisición.
     await service.record(input.farm,centro);await service.flush();
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM fact_lecturas_suelo WHERE ts=$1',[new Date(ts)])).rows[0].n,16);
-    for (const view of ['bi_operacion','bi_calibracion','bi_red','bi_tiempo_banda']) await pool.query('SELECT * FROM '+view+' LIMIT 1');
-    assert.equal((await pool.query("SELECT count(*)::int AS n FROM timescaledb_information.hypertables WHERE hypertable_name LIKE 'fact_%'")).rows[0].n,4);
-    console.log('SQL OK: 16 lecturas, eventos, reintento sin duplicados, cuatro vistas, cuatro hypertables y analítica filtrada.');
+    for (const view of ['bi_operacion','bi_calibracion','bi_red','bi_tiempo_banda','bi_linea_base_red']) await pool.query('SELECT * FROM '+view+' LIMIT 1');
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM timescaledb_information.hypertables WHERE hypertable_name LIKE 'fact_%'")).rows[0].n,5);
+    console.log('SQL OK: 16 lecturas, eventos, línea base de red, reintento sin duplicados, cinco vistas, cinco hypertables y analítica filtrada.');
   } finally {await service.close();}
 }
 run().catch(error=>{console.error(error.message);process.exitCode=1;});

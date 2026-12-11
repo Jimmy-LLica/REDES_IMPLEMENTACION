@@ -32,6 +32,8 @@ jobs:
           bash -n integrations/iniciar-lorawan.sh
           bash -n integrations/portal-vps.sh
           bash -n integrations/preparar-simuladores-vps.sh
+          bash -n integrations/capturar-trafico-vps.sh
+          sh -n integrations/mosquitto-entrypoint.sh
           node --version
           npm test
           npm run build
@@ -90,7 +92,7 @@ jobs:
           RG_PACKET_TRACER_KEY: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210'
         run: |
           compose=(docker compose -f integrations/compose.yaml --env-file integrations/.env --profile vps)
-          "${compose[@]}" up -d --build node-red rest-api lwn
+          "${compose[@]}" up -d --build node-red rest-api lwn coredns
           root="$RUNNER_TEMP/riegoguard-smoke"
           folder="$GITHUB_WORKSPACE"
           source integrations/iniciar-lorawan.sh
@@ -126,3 +128,51 @@ jobs:
           curl "${tls[@]}" -fsS -u operador:clave-efimera-ci "$sitio/chirpstack" | grep -q 'ChirpStack'
           test "$(curl "${tls[@]}" -sS -u operador:clave-efimera-ci -H "Origin: $sitio" -H 'Content-Type: application/grpc-web-text' --data-raw 'AAAAAAA=' -o /dev/null -w '%{http_code}' "$sitio/api.InternalService/Settings")" = 200
           test "$(curl "${tls[@]}" -sS -H 'Content-Type: application/grpc-web-text' --data-raw 'AAAAAAA=' -o /dev/null -w '%{http_code}' "$sitio/api.InternalService/Settings")" = 401
+          echo '--- Verificando fundamentos de redes SI-882 ---'
+          docker inspect rg-ci-portal --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}/{{.IPPrefixLen}} {{end}}' | grep -q '10\.40\.0\.2/28'
+          if docker exec rg-ci-portal nc -z -w 2 10.40.0.50 5432; then echo 'ERROR: DMZ alcanzó red de Datos'; exit 1; fi
+          echo 'VLSM_DMZ_ISOLATION_OK'
+          "${compose[@]}" exec -T node-red node -e "
+            const net = require('node:net'), os = require('node:os');
+            const addrs = Object.values(os.networkInterfaces()).flat();
+            const ula = addrs.find(a => a.family === 'IPv6' && a.address === 'fd40:7ac4:0:3::36');
+            const lla = addrs.find(a => a.family === 'IPv6' && a.address.startsWith('fe80:'));
+            if (!ula || !lla) { console.error(addrs); process.exit(1); }
+            Promise.all([
+              new Promise((res, rej) => { const s = net.createConnection({ host: 'fd40:7ac4:0:3::35', port: 1883 }, () => { s.destroy(); res(); }); s.setTimeout(2000, () => rej(new Error('t1'))); s.on('error', rej); }),
+              new Promise((res, rej) => { const s = net.createConnection({ host: 'fd40:7ac4:0:4::50', port: 5432 }, () => { s.destroy(); res(); }); s.setTimeout(2000, () => rej(new Error('t2'))); s.on('error', rej); })
+            ]).then(() => console.log('IPV6_DUAL_STACK_OK')).catch(e => { console.error(e); process.exit(1); });
+          "
+          "${compose[@]}" exec -T node-red node -e "
+            const { Resolver } = require('node:dns').promises;
+            const r = new Resolver();
+            r.setServers(['10.40.0.38']);
+            Promise.all([
+              r.resolve4('db.riegoguard.tacna.local'),
+              r.resolve6('mqtt.riegoguard.tacna.local'),
+              r.resolveSrv('_mqtt._tcp.riegoguard.tacna.local'),
+              r.reverse('10.40.0.50')
+            ]).then(([a, aaaa, srv, ptr]) => {
+              if (a[0] !== '10.40.0.50' || aaaa[0] !== 'fd40:7ac4:0:3::35' || srv[0]?.port !== 1883 || ptr[0] !== 'db.riegoguard.tacna.local') {
+                console.error({ a, aaaa, srv, ptr }); process.exit(1);
+              }
+              console.log('COREDNS_OK', { a, aaaa, srv, ptr });
+            });
+          "
+          if "${compose[@]}" exec -T mosquitto mosquitto_pub -V 5 -q 1 -h 127.0.0.1 -t application/test/device/test/event/up -m test; then
+            echo 'ERROR: Mosquitto aceptó publicación anónima'; exit 1
+          fi
+          nr_pass="$(sed -n 's/^RG_MQTT_NR_PASSWORD=//p' integrations/.env | tail -n 1)"
+          acl_out="$("${compose[@]}" exec -T mosquitto mosquitto_pub -d -V 5 -q 1 -h 127.0.0.1 -u nodered -P "$nr_pass" -t application/test/device/test/event/up -m test 2>&1 || true)"
+          printf '%s\n' "$acl_out"
+          printf '%s\n' "$acl_out" | grep -qiE '135|Not authorized'
+          if printf '%s\n' "$acl_out" | grep -q 'RC:0'; then echo 'ERROR: ACL permitió escritura al lector nodered'; exit 1; fi
+          echo 'MOSQUITTO_AAA_ACL_OK'
+          test "$(curl "${tls[@]}" -sS -o /dev/null -w '%{http_code}' "$sitio/riegoguard/red/linea-base")" = 401
+          curl "${tls[@]}" -fsS -u operador:clave-efimera-ci "$sitio/riegoguard/red/linea-base" | node -e "
+            const b = JSON.parse(require('fs').readFileSync(0, 'utf8')).baseline;
+            if (!b?.dns?.ok || !b?.security?.vlsmSegmented || !b?.security?.ipv6DualStack) {
+              console.error(b); process.exit(1);
+            }
+            console.log('BASELINE_ENDPOINT_OK', b.probes.length);
+          "

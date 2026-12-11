@@ -6,9 +6,15 @@
 https://{$RG_PUBLIC_HOST} {
 	tls /etc/caddy/riegoguard.crt /etc/caddy/riegoguard.key
 	encode zstd gzip
+	log {
+		output stdout
+		format json
+	}
 	header {
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Strict-Transport-Security "max-age=31536000"
 	}
 
 	@wokwi {
@@ -102,7 +108,7 @@ https://{$RG_PUBLIC_HOST} {
 			}
 			@panel {
 				method GET HEAD
-				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/analitica /riegoguard/powerbi
+				path /riegoguard/panel /riegoguard/estado /riegoguard/central /riegoguard/analitica /riegoguard/powerbi /riegoguard/red/linea-base
 			}
 			@order {
 				method POST
@@ -111,7 +117,12 @@ https://{$RG_PUBLIC_HOST} {
 				header Origin https://{$RG_PUBLIC_HOST}:{$RG_PUBLIC_PORT}
 			}
 			reverse_proxy @panel node-red:1880
-			reverse_proxy @order node-red:1880
+			handle @order {
+				request_body {
+					max_size 64KB
+				}
+				reverse_proxy node-red:1880
+			}
 			respond 404
 		}
 	}

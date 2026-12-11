@@ -14,17 +14,46 @@ services:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U riegoguard -d riegoguard"]
       interval: 5s
       retries: 20
+    networks:
+      net_datos:
+        ipv4_address: 10.40.0.50
+        ipv6_address: fd40:7ac4:0:4::50
   redis:
     restart: unless-stopped
     image: redis:7-alpine
     command: redis-server --save 60 1
     volumes: ["redis-data:/data"]
+    networks:
+      net_datos:
+        ipv4_address: 10.40.0.51
+        ipv6_address: fd40:7ac4:0:4::51
+  coredns:
+    restart: unless-stopped
+    image: coredns/coredns:1.11.3
+    command: ["-conf", "/etc/coredns/Corefile"]
+    volumes:
+      - ./coredns:/etc/coredns:ro
+    networks:
+      net_core:
+        ipv4_address: 10.40.0.38
+        ipv6_address: fd40:7ac4:0:3::38
   mosquitto:
     restart: unless-stopped
     image: eclipse-mosquitto:2
+    entrypoint: ["/bin/sh", "/mosquitto/config/entrypoint.sh"]
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto.passwd:/mosquitto/config/passwd.src:ro
+      - ./mosquitto.acl:/mosquitto/config/acl.src:ro
+      - ./mosquitto-entrypoint.sh:/mosquitto/config/entrypoint.sh:ro
       - mqtt-data:/mosquitto/data
+    networks:
+      net_campo:
+        ipv4_address: 10.40.0.20
+        ipv6_address: fd40:7ac4:0:2::20
+      net_core:
+        ipv4_address: 10.40.0.35
+        ipv6_address: fd40:7ac4:0:3::35
   chirpstack:
     restart: unless-stopped
     image: chirpstack/chirpstack:4
@@ -37,17 +66,40 @@ services:
       RG_DB_PASSWORD: ${RG_DB_PASSWORD}
       RG_API_SECRET: ${RG_API_SECRET}
       MQTT_BROKER_HOST: mosquitto
+      RG_MQTT_CS_USER: chirpstack
+      RG_MQTT_CS_PASSWORD: ${RG_MQTT_CS_PASSWORD:?Ejecuta primero node preparar.js}
     volumes: ["./chirpstack:/etc/chirpstack:ro"]
+    networks:
+      net_dmz:
+        ipv4_address: 10.40.0.4
+        ipv6_address: fd40:7ac4:0:1::4
+      net_core:
+        ipv4_address: 10.40.0.34
+        ipv6_address: fd40:7ac4:0:3::34
+      net_datos:
+        ipv4_address: 10.40.0.52
+        ipv6_address: fd40:7ac4:0:4::52
   gateway-bridge:
     restart: unless-stopped
     image: chirpstack/chirpstack-gateway-bridge:4
     depends_on: [mosquitto]
+    environment:
+      INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gw-bridge
+      INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD: ${RG_MQTT_GW_PASSWORD:?Ejecuta primero node preparar.js}
     volumes: ["./gateway-bridge.toml:/etc/chirpstack-gateway-bridge/chirpstack-gateway-bridge.toml:ro"]
+    networks:
+      net_campo:
+        ipv4_address: 10.40.0.19
+        ipv6_address: fd40:7ac4:0:2::19
   rest-api:
     restart: unless-stopped
     image: chirpstack/chirpstack-rest-api:4
     command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
     depends_on: [chirpstack]
+    networks:
+      net_core:
+        ipv4_address: 10.40.0.37
+        ipv6_address: fd40:7ac4:0:3::37
   lwn:
     restart: unless-stopped
     image: riegoguard-lwn:${RG_RELEASE:-local}
@@ -59,6 +111,13 @@ services:
       RG_SENSOR_FAILURES: ${RG_SENSOR_FAILURES:-}
       RG_SENSOR_OFFSET_ADC: ${RG_SENSOR_OFFSET_ADC:-0}
       RG_TEMPERATURE_C: ${RG_TEMPERATURE_C:-24}
+    networks:
+      net_dmz:
+        ipv4_address: 10.40.0.5
+        ipv6_address: fd40:7ac4:0:1::5
+      net_campo:
+        ipv4_address: 10.40.0.18
+        ipv6_address: fd40:7ac4:0:2::18
   node-red:
     restart: unless-stopped
     image: riegoguard-nodered:${RG_RELEASE:-local}
@@ -69,14 +128,28 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       mosquitto: { condition: service_started }
+      coredns: { condition: service_started }
     environment:
       RG_MQTT_HOST: mosquitto
       RG_MQTT_PORT: 1883
+      RG_MQTT_NR_USER: nodered
+      RG_MQTT_NR_PASSWORD: ${RG_MQTT_NR_PASSWORD:?Ejecuta primero node preparar.js}
+      RG_DNS_SERVER: 10.40.0.38
       RG_DATABASE_URL: postgres://riegoguard:${RG_DB_PASSWORD}@postgres:5432/riegoguard
       RG_DATA_DIR: /data
       RG_RELEASE: ${RG_RELEASE:-local}
       RG_POWERBI_EMBED_URL: ${RG_POWERBI_EMBED_URL:-}
     volumes: ["nodered-data:/data"]
+    networks:
+      net_dmz:
+        ipv4_address: 10.40.0.3
+        ipv6_address: fd40:7ac4:0:1::3
+      net_core:
+        ipv4_address: 10.40.0.36
+        ipv6_address: fd40:7ac4:0:3::36
+      net_datos:
+        ipv4_address: 10.40.0.53
+        ipv6_address: fd40:7ac4:0:4::53
   portal:
     image: caddy:2.10-alpine
     restart: unless-stopped
@@ -98,6 +171,55 @@ services:
       - ${RG_DOWNLOAD_DIR:-../descargas}:/srv/descargas:ro
       - caddy-data:/data
       - caddy-config:/config
+    networks:
+      net_dmz:
+        ipv4_address: 10.40.0.2
+        ipv6_address: fd40:7ac4:0:1::2
+networks:
+  net_dmz:
+    driver: bridge
+    enable_ipv6: true
+    internal: false
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.40.0.0/28
+          gateway: 10.40.0.1
+        - subnet: fd40:7ac4:0:1::/64
+          gateway: fd40:7ac4:0:1::1
+  net_campo:
+    driver: bridge
+    enable_ipv6: true
+    internal: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.40.0.16/28
+          gateway: 10.40.0.17
+        - subnet: fd40:7ac4:0:2::/64
+          gateway: fd40:7ac4:0:2::1
+  net_core:
+    driver: bridge
+    enable_ipv6: true
+    internal: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.40.0.32/28
+          gateway: 10.40.0.33
+        - subnet: fd40:7ac4:0:3::/64
+          gateway: fd40:7ac4:0:3::1
+  net_datos:
+    driver: bridge
+    enable_ipv6: true
+    internal: true
+    ipam:
+      driver: default
+      config:
+        - subnet: 10.40.0.48/28
+          gateway: 10.40.0.49
+        - subnet: fd40:7ac4:0:4::/64
+          gateway: fd40:7ac4:0:4::1
 volumes:
   sql-data:
   redis-data:

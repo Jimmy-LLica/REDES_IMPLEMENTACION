@@ -12,7 +12,8 @@ cd "$folder/integrations"
 if [[ -f "$root/stack.env" ]]; then cp "$root/stack.env" .env; fi
 # La preparación se ejecuta con Node portátil del contenedor, sin instalar Node en el VPS.
 docker run --rm -u "$(id -u):$(id -g)" -v "$folder:/project" -w /project node:22-alpine node integrations/preparar.js
-if [[ ! -f "$root/stack.env" ]]; then cp .env "$root/stack.env"; chmod 600 "$root/stack.env"; fi
+cp .env "$root/stack.env"
+chmod 600 "$root/stack.env"
 source ./portal-vps.sh
 export RG_RELEASE="$release"
 export RG_DOWNLOAD_DIR="$folder/descargas"
@@ -39,7 +40,15 @@ compose=(docker compose --env-file "$root/stack.env" "${compose_files[@]}" "${pr
 "${compose[@]}" config --quiet
 if [[ "${#profiles[@]}" -gt 2 ]]; then
   install -d -m 700 "$RG_DOWNLOAD_DIR"
-  "${compose[@]}" run --rm --no-deps --entrypoint caddy portal validate --config /etc/caddy/Caddyfile --adapter caddyfile
+  docker run --rm --network none \
+    -e RG_PUBLIC_HOST -e RG_PUBLIC_PORT \
+    -e RG_PORTAL_HASH="$(portal_value RG_PORTAL_HASH "$root/stack.env" | tr -d "'")" \
+    -e RG_WOKWI_KEY="$(portal_value RG_WOKWI_KEY "$root/stack.env")" \
+    -e RG_PACKET_TRACER_KEY="$(portal_value RG_PACKET_TRACER_KEY "$root/stack.env")" \
+    -v "$folder/integrations/Caddyfile:/etc/caddy/Caddyfile:ro" \
+    -v "$RG_TLS_DIR/server.crt:/etc/caddy/riegoguard.crt:ro" \
+    -v "$RG_TLS_DIR/server.key:/etc/caddy/riegoguard.key:ro" \
+    caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   bash "$folder/integrations/preparar-simuladores-vps.sh"
 fi
 "${compose[@]}" build
